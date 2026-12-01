@@ -316,6 +316,171 @@ export default function App() {
     }
   };
 
+  // Remove a single recorded payment entry when wrongfully selected/issued
+  const handleRemovePaymentRecord = (paymentId: string, baseDoc?: SECDocument) => {
+    const activeDoc = baseDoc || doc;
+    const currentHistory = activeDoc.paymentHistory || [];
+    const removedPayment = currentHistory.find((p) => p.id === paymentId);
+    const remainingHistory = currentHistory.filter((p) => p.id !== paymentId);
+
+    const activeTotals = calculateDocumentTotals(activeDoc);
+    const fullFee = activeTotals.effectiveFullServiceFee;
+    const preset = SEC_TRANSACTION_PRESETS[activeDoc.secCategory];
+
+    let nextAmountReceived = 0;
+    let nextPreviousPayments = 0;
+    let nextIsFullyPaid = false;
+    let nextPurpose = `Payment for ${activeDoc.transactionTitle}`;
+
+    if (remainingHistory.length > 0) {
+      const lastEntry = remainingHistory[remainingHistory.length - 1];
+      const priorSum = remainingHistory
+        .slice(0, -1)
+        .reduce((sum, p) => sum + (Number(p.amountPaid) || 0), 0);
+      nextAmountReceived = Number(lastEntry.amountPaid) || 0;
+      nextPreviousPayments = priorSum;
+      nextIsFullyPaid = priorSum + nextAmountReceived >= fullFee && fullFee > 0;
+      nextPurpose = lastEntry.paymentPurpose || nextPurpose;
+    }
+
+    const shouldRevertReceiptType =
+      activeDoc.docType === 'receipt' && remainingHistory.length === 0;
+    const currentNumberSuffix =
+      activeDoc.referenceNo.split('-').slice(-2).join('-') || '2026-0108';
+
+    const updatedDoc: SECDocument = {
+      ...activeDoc,
+      docType: shouldRevertReceiptType ? 'billing' : activeDoc.docType,
+      referenceNo: shouldRevertReceiptType
+        ? `SEC-SOA-${currentNumberSuffix}`
+        : activeDoc.referenceNo,
+      notesAndTerms:
+        shouldRevertReceiptType && preset?.defaultNotes.billing
+          ? [...preset.defaultNotes.billing]
+          : activeDoc.notesAndTerms,
+      paymentHistory: remainingHistory,
+      receiptDetails: {
+        ...activeDoc.receiptDetails,
+        overrideAutoAmount: true,
+        isFullyPaid: nextIsFullyPaid,
+        totalContractPrice: fullFee,
+        previousPayments: nextPreviousPayments,
+        amountReceived: nextAmountReceived,
+        paymentPurpose: nextPurpose,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    setDoc(updatedDoc);
+    if (receiptModalSourceDoc && receiptModalSourceDoc.id === activeDoc.id) {
+      setReceiptModalSourceDoc(updatedDoc);
+    }
+
+    setSavedDocs((prev) =>
+      prev
+        .filter((d) => !(removedPayment && d.docType === 'receipt' && d.referenceNo === removedPayment.receiptNo))
+        .map((d) => (d.id === updatedDoc.id ? updatedDoc : d))
+    );
+
+    showNotice(
+      removedPayment
+        ? `Removed payment ${removedPayment.receiptNo} (${formatPHP(removedPayment.amountPaid)})`
+        : 'Removed recorded payment'
+    );
+  };
+
+  // Remove / Reset payment made when wrongfully selected (either revert Full Payment to Downpayment, or reset paid amount to 0)
+  const handleRemoveAllPayments = (
+    mode: 'reset_to_zero' | 'revert_full_to_downpayment' = 'reset_to_zero',
+    baseDoc?: SECDocument
+  ) => {
+    const activeDoc = baseDoc || doc;
+    const activeTotals = calculateDocumentTotals(activeDoc);
+    const fullFee = activeTotals.effectiveFullServiceFee;
+    const presetMeta = SEC_TRANSACTION_PRESETS[activeDoc.secCategory];
+    const removedReceiptNos = new Set((activeDoc.paymentHistory || []).map((p) => p.receiptNo));
+    if (activeDoc.docType === 'receipt' && activeDoc.referenceNo.startsWith('SEC-AR-')) {
+      removedReceiptNos.add(activeDoc.referenceNo);
+    }
+
+    if (mode === 'revert_full_to_downpayment') {
+      const preset =
+        activeDoc.receiptDetails.paymentTermsPreset === '100_upfront'
+          ? '50_50'
+          : activeDoc.receiptDetails.paymentTermsPreset || '50_50';
+      const downAmt = computeDownpaymentForPreset(
+        preset,
+        fullFee,
+        activeTotals.profFeeNetReceivable,
+        activeTotals.totalReimbursables,
+        fullFee * 0.5
+      );
+      const safeDown =
+        downAmt >= fullFee ? Math.round(fullFee * 0.5 * 100) / 100 : downAmt;
+
+      const updatedDoc: SECDocument = {
+        ...activeDoc,
+        receiptDetails: {
+          ...activeDoc.receiptDetails,
+          paymentTermsPreset: preset,
+          isFullyPaid: false,
+          overrideAutoAmount: true,
+          totalContractPrice: fullFee,
+          previousPayments: 0,
+          amountReceived: safeDown,
+          paymentPurpose: `Downpayment / Initial Payment for ${activeDoc.transactionTitle}`,
+        },
+        updatedAt: new Date().toISOString(),
+      };
+
+      setDoc(updatedDoc);
+      if (receiptModalSourceDoc && receiptModalSourceDoc.id === activeDoc.id) {
+        setReceiptModalSourceDoc(updatedDoc);
+      }
+      setSavedDocs((prev) => prev.map((d) => (d.id === updatedDoc.id ? updatedDoc : d)));
+      showNotice('Removed Full Payment status (reverted to Downpayment & Balance)');
+      return;
+    }
+
+    const currentNumberSuffix =
+      activeDoc.referenceNo.split('-').slice(-2).join('-') || '2026-0108';
+    const shouldRevertReceiptType = activeDoc.docType === 'receipt';
+
+    const updatedDoc: SECDocument = {
+      ...activeDoc,
+      docType: shouldRevertReceiptType ? 'quotation' : activeDoc.docType,
+      referenceNo: shouldRevertReceiptType
+        ? `SEC-QTN-${currentNumberSuffix}`
+        : activeDoc.referenceNo,
+      notesAndTerms:
+        shouldRevertReceiptType && presetMeta?.defaultNotes.quotation
+          ? [...presetMeta.defaultNotes.quotation]
+          : activeDoc.notesAndTerms,
+      paymentHistory: [],
+      receiptDetails: {
+        ...activeDoc.receiptDetails,
+        isFullyPaid: false,
+        overrideAutoAmount: true,
+        totalContractPrice: fullFee,
+        previousPayments: 0,
+        amountReceived: 0,
+        paymentPurpose: `Payment for ${activeDoc.transactionTitle}`,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    setDoc(updatedDoc);
+    if (receiptModalSourceDoc && receiptModalSourceDoc.id === activeDoc.id) {
+      setReceiptModalSourceDoc(updatedDoc);
+    }
+    setSavedDocs((prev) =>
+      prev
+        .filter((d) => !(d.docType === 'receipt' && removedReceiptNos.has(d.referenceNo)))
+        .map((d) => (d.id === updatedDoc.id ? updatedDoc : d))
+    );
+    showNotice('Removed payment made (Reset to ₱0.00 paid)');
+  };
+
   // Switch between Quotation, Billing, Invoice, and Acknowledgement Receipt
   const handleSelectDocType = (newType: DocumentType) => {
     const meta = DOC_TYPE_OPTIONS.find((d) => d.id === newType)!;
@@ -1655,43 +1820,56 @@ export default function App() {
 
                 {/* 2. Simple 3-Box Fee Encoder: Full Service Fee, Downpayment / Initial Payment, Remaining Balance */}
                 <div className="p-4 border border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.02] dark:bg-[#071526] rounded-2xl space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-bold text-[#0B2545] dark:text-[#E5B842]">
                       2. Service Fee, Downpayment & Balance
                     </span>
-                    {totals.effectiveFullServiceFee !==
-                      totals.profFeeNetReceivable + totals.totalReimbursables && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const itemSum =
-                            totals.profFeeNetReceivable + totals.totalReimbursables;
-                          const preset = doc.receiptDetails.paymentTermsPreset || '50_50';
-                          const nextDown = doc.receiptDetails.isFullyPaid
-                            ? itemSum
-                            : computeDownpaymentForPreset(
-                                preset,
-                                itemSum,
-                                totals.profFeeNetReceivable,
-                                totals.totalReimbursables,
-                                itemSum * 0.5
-                              );
-                          setDoc({
-                            ...doc,
-                            receiptDetails: {
-                              ...doc.receiptDetails,
-                              overrideAutoAmount: true,
-                              totalContractPrice: itemSum,
-                              amountReceived: nextDown,
-                            },
-                          });
-                        }}
-                        className="text-[11px] font-semibold text-[#0B2545] dark:text-[#E5B842] underline underline-offset-2"
-                      >
-                        Sync Itemized Total (
-                        {formatPHP(totals.profFeeNetReceivable + totals.totalReimbursables)})
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(totals.effectiveDownpayment > 0 || totals.isFullyPaid) && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAllPayments('reset_to_zero')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-600 hover:text-white rounded-lg transition-colors"
+                          title="Remove payment made and reset paid amount to ₱0.00"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Remove Payment (₱0.00)</span>
+                        </button>
+                      )}
+                      {totals.effectiveFullServiceFee !==
+                        totals.profFeeNetReceivable + totals.totalReimbursables && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const itemSum =
+                              totals.profFeeNetReceivable + totals.totalReimbursables;
+                            const preset = doc.receiptDetails.paymentTermsPreset || '50_50';
+                            const nextDown = doc.receiptDetails.isFullyPaid
+                              ? itemSum
+                              : computeDownpaymentForPreset(
+                                  preset,
+                                  itemSum,
+                                  totals.profFeeNetReceivable,
+                                  totals.totalReimbursables,
+                                  itemSum * 0.5
+                                );
+                            setDoc({
+                              ...doc,
+                              receiptDetails: {
+                                ...doc.receiptDetails,
+                                overrideAutoAmount: true,
+                                totalContractPrice: itemSum,
+                                amountReceived: nextDown,
+                              },
+                            });
+                          }}
+                          className="text-[11px] font-semibold text-[#0B2545] dark:text-[#E5B842] underline underline-offset-2"
+                        >
+                          Sync Itemized Total (
+                          {formatPHP(totals.profFeeNetReceivable + totals.totalReimbursables)})
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1805,9 +1983,9 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 3. Option to Mark as Fully Paid Once Settled + Generate Acknowledgement Receipt */}
+                {/* 3. Option to Mark as Fully Paid Once Settled, Remove Wrongfully Selected Payment + Generate Acknowledgement Receipt */}
                 <div className="p-4 border border-[#0B2545]/20 dark:border-[#C59B27]/30 bg-white dark:bg-[#081526] rounded-2xl space-y-3.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-bold text-[#0B2545] dark:text-[#E5B842]">
                       3. Settlement Status & Acknowledgement Receipt
                     </span>
@@ -1815,17 +1993,21 @@ export default function App() {
                       className={`px-2.5 py-0.5 rounded-md font-mono text-[10px] font-bold uppercase ${
                         totals.isFullyPaid
                           ? 'bg-emerald-700 text-white'
-                          : 'bg-[#0B2545] text-[#E5B842] border border-[#C59B27]/50'
+                          : totals.effectiveDownpayment === 0
+                            ? 'bg-rose-700 text-white'
+                            : 'bg-[#0B2545] text-[#E5B842] border border-[#C59B27]/50'
                       }`}
                     >
                       {totals.isFullyPaid
                         ? 'FULLY PAID / SETTLED (₱0 BALANCE)'
-                        : `BALANCE: ${formatPHP(totals.effectiveRemainingBalance)}`}
+                        : totals.effectiveDownpayment === 0
+                          ? `NO PAYMENT MADE (BALANCE: ${formatPHP(totals.effectiveRemainingBalance)})`
+                          : `BALANCE: ${formatPHP(totals.effectiveRemainingBalance)}`}
                     </span>
                   </div>
 
-                  {/* Two-button toggle: Downpayment / Partial vs. Fully Paid Once Settled */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* Three-button toggle: Downpayment / Partial vs. Fully Paid Once Settled vs. Remove Payment Made */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -1856,16 +2038,21 @@ export default function App() {
                             paymentPurpose: `Downpayment / Initial Payment for ${doc.transactionTitle}`,
                           },
                         });
+                        showNotice('Set to Downpayment / With Balance');
                       }}
-                      className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all ${
-                        !totals.isFullyPaid
+                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 transition-all ${
+                        !totals.isFullyPaid && totals.effectiveDownpayment > 0
                           ? 'bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border-[#C59B27] shadow-xs'
                           : 'bg-slate-50 dark:bg-[#0B192C] text-slate-700 dark:text-slate-300 border-[#0B2545]/20 dark:border-[#C59B27]/25'
                       }`}
                     >
-                      <span>Downpayment / With Balance</span>
-                      <span className="font-mono font-bold tabular-nums">
-                        {formatPHP(totals.effectiveDownpayment)}
+                      <span className="truncate">Downpayment</span>
+                      <span className="font-mono font-bold tabular-nums shrink-0">
+                        {formatPHP(
+                          !totals.isFullyPaid && totals.effectiveDownpayment > 0
+                            ? totals.effectiveDownpayment
+                            : Math.round(totals.effectiveFullServiceFee * 0.5 * 100) / 100
+                        )}
                       </span>
                     </button>
 
@@ -1886,21 +2073,109 @@ export default function App() {
                         });
                         showNotice('Marked as Fully Paid / Settled');
                       }}
-                      className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all ${
+                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 transition-all ${
                         totals.isFullyPaid
                           ? 'bg-emerald-700 text-white border-emerald-500 shadow-xs ring-2 ring-emerald-500/30'
                           : 'bg-slate-50 dark:bg-[#0B192C] text-slate-700 dark:text-slate-300 border-[#0B2545]/20 dark:border-[#C59B27]/25 hover:border-emerald-600'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1.5">
-                        <Check className="w-3.5 h-3.5" />
-                        <span>Fully Paid / Settled</span>
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Fully Paid</span>
                       </span>
-                      <span className="font-mono font-bold tabular-nums">
+                      <span className="font-mono font-bold tabular-nums shrink-0">
                         {formatPHP(totals.effectiveFullServiceFee)}
                       </span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAllPayments('reset_to_zero')}
+                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 transition-all ${
+                        !totals.isFullyPaid && totals.effectiveDownpayment === 0
+                          ? 'bg-rose-700 text-white border-rose-500 shadow-xs ring-2 ring-rose-500/30'
+                          : 'bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-600 hover:text-white'
+                      }`}
+                      title="Remove payment made once wrongfully selected"
+                    >
+                      <span className="inline-flex items-center gap-1 truncate">
+                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">Remove Payment</span>
+                      </span>
+                      <span className="font-mono font-bold tabular-nums shrink-0">₱0.00</span>
+                    </button>
                   </div>
+
+                  {/* Quick Undo / Remove Wrongfully Selected Payment Action Bar */}
+                  {(totals.isFullyPaid ||
+                    totals.effectiveDownpayment > 0 ||
+                    doc.docType === 'receipt' ||
+                    (doc.paymentHistory && doc.paymentHistory.length > 0)) && (
+                    <div className="p-3 bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200/90 dark:border-rose-800/50 rounded-xl space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-rose-900 dark:text-rose-200">
+                          Wrongfully selected a payment? Undo or remove it below:
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {totals.isFullyPaid && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleRemoveAllPayments('revert_full_to_downpayment')
+                              }
+                              className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#0B2545] dark:text-[#E5B842] bg-white dark:bg-[#0B192C] border border-[#0B2545]/25 dark:border-[#C59B27]/40 hover:border-[#C59B27] rounded-lg transition-colors"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Undo Full Payment (Revert to Downpayment)</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveAllPayments('reset_to_zero')}
+                            className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-2xs transition-colors"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Remove Payment Made (Reset to ₱0.00)</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* List of Individual Recorded Payments Made (with individual Remove buttons) */}
+                      {doc.paymentHistory && doc.paymentHistory.length > 0 && (
+                        <div className="divide-y divide-rose-200/60 dark:divide-rose-800/40 border border-rose-200/80 dark:border-rose-800/50 rounded-xl bg-white dark:bg-[#081526] overflow-hidden">
+                          {doc.paymentHistory.map((item) => (
+                            <div
+                              key={item.id}
+                              className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-mono font-bold text-[#0B2545] dark:text-[#E5B842]">
+                                  {item.receiptNo} · {item.paymentDate}
+                                </div>
+                                <div className="text-slate-600 dark:text-slate-400 truncate">
+                                  {item.paymentPurpose}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+                                  {formatPHP(item.amountPaid)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePaymentRecord(item.id)}
+                                  className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-900/40 hover:bg-rose-600 hover:text-white rounded-lg transition-colors"
+                                  title="Remove this recorded payment"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                  <span>Remove</span>
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Quick Generate Acknowledgement Receipt Button */}
                   <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
@@ -2229,7 +2504,12 @@ export default function App() {
             mobilePane === 'edit' ? 'hidden lg:block' : 'block'
           }`}
         >
-          <DocumentPreview doc={doc} provider={provider} />
+          <DocumentPreview
+            doc={doc}
+            provider={provider}
+            onRemovePaymentRecord={(paymentId) => handleRemovePaymentRecord(paymentId)}
+            onRemoveAllPayments={() => handleRemoveAllPayments('reset_to_zero')}
+          />
         </section>
       </main>
 
@@ -2332,6 +2612,12 @@ export default function App() {
         onClose={() => setReceiptModalSourceDoc(null)}
         sourceDoc={receiptModalSourceDoc || doc}
         onGenerateReceipt={handleIssueReceiptFromModal}
+        onRemovePaymentRecord={(paymentId) =>
+          handleRemovePaymentRecord(paymentId, receiptModalSourceDoc || doc)
+        }
+        onResetAllPayments={() =>
+          handleRemoveAllPayments('reset_to_zero', receiptModalSourceDoc || doc)
+        }
       />
     </div>
   );

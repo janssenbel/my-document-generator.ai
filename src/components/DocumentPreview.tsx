@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ZoomIn, ZoomOut } from 'lucide-react';
+import { Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { amountToWordsPHP, formatPHP } from '../data/secPresets';
 import { LineItemCategory, ProviderProfile, SECDocument } from '../types/document';
 import { calculateDocumentTotals } from '../utils/calculations';
@@ -7,6 +7,8 @@ import { calculateDocumentTotals } from '../utils/calculations';
 interface DocumentPreviewProps {
   doc: SECDocument;
   provider: ProviderProfile;
+  onRemovePaymentRecord?: (paymentId: string) => void;
+  onRemoveAllPayments?: () => void;
 }
 
 const DOC_TYPE_HEADERS: Record<
@@ -53,7 +55,12 @@ const CATEGORY_LABELS: Record<LineItemCategory, string> = {
 // 210mm in CSS pixels at 96 DPI is ~793.7px
 const A4_WIDTH_PX = 794;
 
-export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider }) => {
+export const DocumentPreview: React.FC<DocumentPreviewProps> = ({
+  doc,
+  provider,
+  onRemovePaymentRecord,
+  onRemoveAllPayments,
+}) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -348,8 +355,21 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
 
                 {doc.paymentHistory && doc.paymentHistory.length > 0 && (
                   <div className="mt-3 pt-2.5 border-t border-slate-200">
-                    <div className="text-[10px] font-bold text-[#0B2545] uppercase tracking-wider mb-1.5">
-                      Recorded Payments Made ({doc.paymentHistory.length})
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <div className="text-[10px] font-bold text-[#0B2545] uppercase tracking-wider">
+                        Recorded Payments Made ({doc.paymentHistory.length})
+                      </div>
+                      {onRemoveAllPayments && (
+                        <button
+                          type="button"
+                          onClick={onRemoveAllPayments}
+                          className="no-print inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-600 hover:text-white rounded transition-colors"
+                          title="Remove all recorded payments"
+                        >
+                          <Trash2 className="w-2.5 h-2.5" />
+                          <span>Remove All Payments</span>
+                        </button>
+                      )}
                     </div>
                     <table className="w-full text-[11px] border-collapse">
                       <thead>
@@ -359,6 +379,11 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                           <th className="py-1 px-2 font-medium">Channel / Ref No.</th>
                           <th className="py-1 px-2 font-medium">Milestone / Purpose</th>
                           <th className="py-1 pl-2 text-right font-medium">Amount Paid</th>
+                          {onRemovePaymentRecord && (
+                            <th className="no-print py-1 pl-2 text-right font-medium w-16">
+                              Action
+                            </th>
+                          )}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -380,6 +405,19 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                             <td className="py-1 pl-2 text-right font-mono font-semibold text-slate-900 tabular-nums">
                               {formatPHP(p.amountPaid)}
                             </td>
+                            {onRemovePaymentRecord && (
+                              <td className="no-print py-1 pl-2 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => onRemovePaymentRecord(p.id)}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-600 hover:text-white rounded transition-colors"
+                                  title="Remove this payment"
+                                >
+                                  <Trash2 className="w-2.5 h-2.5" />
+                                  <span>Remove</span>
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>

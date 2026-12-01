@@ -118,7 +118,7 @@ export function calculateDocumentTotals(doc: SECDocument): DocumentTotals {
     effectiveFullServiceFee,
     effectiveDownpayment,
     effectiveRemainingBalance,
-    isFullyPaid: isFullyPaid || effectiveRemainingBalance === 0,
+    isFullyPaid: isFullyPaid || (effectiveFullServiceFee > 0 && effectiveRemainingBalance === 0),
   };
 }
 

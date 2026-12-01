@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Download, FileCheck2, X } from 'lucide-react';
+import { Check, Download, FileCheck2, RotateCcw, Trash2, X } from 'lucide-react';
 import { amountToWordsPHP, formatPHP, SEC_TRANSACTION_PRESETS } from '../data/secPresets';
 import { PaymentRecord, ReceiptDetails, SECDocument } from '../types/document';
 import { calculateDocumentTotals } from '../utils/calculations';
@@ -9,6 +9,8 @@ interface IssueReceiptModalProps {
   onClose: () => void;
   sourceDoc: SECDocument;
   onGenerateReceipt: (receiptDoc: SECDocument, updatedSourceDoc: SECDocument, exportPdfNow: boolean) => void;
+  onRemovePaymentRecord?: (paymentId: string) => void;
+  onResetAllPayments?: () => void;
 }
 
 type PaymentPresetType = 'full' | 'tranche' | 'statutory_only' | 'remaining_balance' | 'custom';
@@ -18,6 +20,8 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
   onClose,
   sourceDoc,
   onGenerateReceipt,
+  onRemovePaymentRecord,
+  onResetAllPayments,
 }) => {
   const totals = calculateDocumentTotals(sourceDoc);
   const existingHistory = sourceDoc.paymentHistory || [];
@@ -224,11 +228,89 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
 
         {/* Modal Body */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs">
+          {/* Recorded Payments Made / Remove Wrongfully Selected Payment Banner */}
+          {(existingHistory.length > 0 ||
+            sourceDoc.receiptDetails.isFullyPaid ||
+            sourceDoc.receiptDetails.amountReceived > 0) && (
+            <div className="p-3.5 bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200 dark:border-rose-800/50 rounded-2xl space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-rose-900 dark:text-rose-200">
+                  Active / Recorded Payments Made
+                </div>
+                {onResetAllPayments && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetAllPayments();
+                      setPresetType('custom');
+                      setPreviousPayments(0);
+                      setAmountReceived(0);
+                    }}
+                    className="min-h-[32px] inline-flex items-center gap-1.5 px-3 py-1 text-[11px] font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-2xs transition-colors whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remove All Payments Made (Reset to ₱0.00)</span>
+                  </button>
+                )}
+              </div>
+
+              {existingHistory.length > 0 && (
+                <div className="divide-y divide-rose-200/60 dark:divide-rose-800/40 border border-rose-200/80 dark:border-rose-800/50 rounded-xl bg-white dark:bg-[#081526] overflow-hidden">
+                  {existingHistory.map((item) => (
+                    <div
+                      key={item.id}
+                      className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-[#0B2545] dark:text-[#E5B842]">
+                          {item.receiptNo} · {item.paymentDate}
+                        </div>
+                        <div className="text-slate-600 dark:text-slate-400 truncate">
+                          {item.paymentPurpose}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
+                          {formatPHP(item.amountPaid)}
+                        </span>
+                        {onRemovePaymentRecord && (
+                          <button
+                            type="button"
+                            onClick={() => onRemovePaymentRecord(item.id)}
+                            className="min-h-[30px] inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-900/40 hover:bg-rose-600 hover:text-white rounded-lg transition-colors"
+                            title="Remove this recorded payment"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Remove</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* 1. Payment Preset Selector */}
           <div className="space-y-2">
-            <label className="block font-bold text-[#0B2545] dark:text-[#E5B842]">
-              1. Select Payment Type / Milestone Paid
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block font-bold text-[#0B2545] dark:text-[#E5B842]">
+                1. Select Payment Type / Milestone Paid
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setPresetType('custom');
+                  setPreviousPayments(0);
+                  setAmountReceived(0);
+                }}
+                className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-600 hover:text-white rounded-lg transition-colors"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Clear Selected Payment (₱0.00)</span>
+              </button>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {[
                 {
