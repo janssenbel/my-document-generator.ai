@@ -196,14 +196,20 @@ export function buildA4VectorPdf(doc: SECDocument, provider: ProviderProfile): G
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(9.5);
   pdf.setTextColor(15, 23, 42);
-  const clientNameLines = pdf.splitTextToSize(cleanPdfText(doc.client.companyName), 98);
+  const clientNameLines = pdf.splitTextToSize(
+    cleanPdfText(doc.client.companyName || '[NEW CORPORATION NAME]'),
+    98
+  );
   pdf.text(clientNameLines, marginX, y);
   let leftClientY = y + clientNameLines.length * 4;
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(8);
   pdf.setTextColor(71, 85, 105);
-  const clientAddrLines = pdf.splitTextToSize(cleanPdfText(doc.client.address), 98);
+  const clientAddrLines = pdf.splitTextToSize(
+    cleanPdfText(doc.client.address || '[Principal Office Address]'),
+    98
+  );
   pdf.text(clientAddrLines, marginX, leftClientY);
   leftClientY += clientAddrLines.length * 3.6 + 1;
 
@@ -216,7 +222,7 @@ export function buildA4VectorPdf(doc: SECDocument, provider: ProviderProfile): G
   leftClientY += 3.8;
   pdf.text(
     cleanPdfText(
-      `Attention: ${doc.client.attentionTo}${doc.client.designation ? ' - ' + doc.client.designation : ''}`
+      `Attention: ${doc.client.attentionTo || 'Authorized Representative'}${doc.client.designation ? ' - ' + doc.client.designation : ''}`
     ),
     marginX,
     leftClientY
@@ -273,7 +279,7 @@ export function buildA4VectorPdf(doc: SECDocument, provider: ProviderProfile): G
 
   if (doc.docType === 'receipt') {
     const certText = cleanPdfText(
-      `RECEIVED from ${doc.client.companyName} (TIN: ${doc.client.tin || 'N/A'}), with principal office at ${doc.client.address}, the sum of ${amountInWords} (${formatPdfCurrency(effectiveAmountReceived)}), Philippine Currency, representing payment for ${doc.receiptDetails.paymentPurpose || doc.transactionTitle}.`
+      `RECEIVED from ${doc.client.companyName || '[NEW CORPORATION NAME]'} (TIN: ${doc.client.tin || 'N/A'}), with principal office at ${doc.client.address || '[Principal Office Address]'}, the sum of ${amountInWords} (${formatPdfCurrency(effectiveAmountReceived)}), Philippine Currency, representing payment for ${doc.receiptDetails.paymentPurpose || doc.transactionTitle}.`
     );
     const certLines = pdf.splitTextToSize(certText, contentW - 8);
     const historyItems = doc.paymentHistory || [];
@@ -669,7 +675,7 @@ export function buildA4VectorPdf(doc: SECDocument, provider: ProviderProfile): G
 
   const rightSigRole =
     doc.docType === 'quotation' || doc.docType === 'receipt'
-      ? doc.client.companyName
+      ? doc.client.companyName || '[NEW CORPORATION NAME]'
       : provider.preparedByTitle;
   pdf.text(cleanPdfText(rightSigRole), marginX + 100, y);
 

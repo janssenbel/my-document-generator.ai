@@ -35,7 +35,7 @@ export const DEFAULT_PROVIDER_PROFILE: ProviderProfile = {
 export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTemplate> = {
   registration: {
     category: 'registration',
-    shortLabel: 'Company Registration',
+    shortLabel: 'New Corporation Registration',
     transactionTitle: 'SEC Registration of Domestic Stock Corporation (eSPARC / OneSEC)',
     secPortalSystem: 'SEC eSPARC & ePAY Portal',
     processingTimeline: '7 to 12 Working Days upon complete signatory execution',

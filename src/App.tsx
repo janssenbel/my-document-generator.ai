@@ -18,6 +18,8 @@ import {
   Download,
   Settings,
   FileCheck2,
+  Building2,
+  RotateCcw,
 } from 'lucide-react';
 import {
   createDocumentFromPreset,
@@ -397,6 +399,83 @@ export default function App() {
     showNotice(`Loaded ${preset.shortLabel} template`);
   };
 
+  // Start a New Corporation Document (either full New Corporation SEC Registration or clearing client fields for a new corporation)
+  const handleStartNewCorporation = (
+    mode: 'registration_template' | 'keep_template' = 'registration_template',
+    targetTab?: EditorTab
+  ) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const validDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const randomSeq = Math.floor(1000 + Math.random() * 9000);
+    const currentMeta = DOC_TYPE_OPTIONS.find((d) => d.id === doc.docType)!;
+    const newRef = `SEC-${currentMeta.prefix}-${today.slice(0, 4)}-${randomSeq}`;
+
+    if (mode === 'registration_template') {
+      const freshDoc = createDocumentFromPreset('registration', doc.docType);
+      setDoc({
+        ...freshDoc,
+        id: `doc-${Date.now()}`,
+        referenceNo: newRef,
+        issueDate: today,
+        validUntilOrDueDate: validDate,
+        client: {
+          companyName: '',
+          secRegNo: 'For eSPARC Incorporation',
+          tin: '',
+          address: '',
+          attentionTo: '',
+          designation: 'Incorporator / Authorized Representative',
+          email: '',
+        },
+        updatedAt: new Date().toISOString(),
+      });
+      setMobilePane('edit');
+      if (targetTab) {
+        setActiveTab(targetTab);
+      }
+      showNotice(`New Corporation Registration ready (${newRef})`);
+    } else {
+      const fullFee = totals.effectiveFullServiceFee;
+      const preset = doc.receiptDetails.paymentTermsPreset || '50_50';
+      const nextDown = computeDownpaymentForPreset(
+        preset,
+        fullFee,
+        totals.profFeeNetReceivable,
+        totals.totalReimbursables,
+        fullFee * 0.5
+      );
+      setDoc((prev) => ({
+        ...prev,
+        id: `doc-${Date.now()}`,
+        referenceNo: newRef,
+        issueDate: today,
+        validUntilOrDueDate: validDate,
+        client: {
+          companyName: '',
+          secRegNo: prev.secCategory === 'registration' ? 'For eSPARC Incorporation' : '',
+          tin: '',
+          address: '',
+          attentionTo: '',
+          designation: '',
+          email: '',
+        },
+        receiptDetails: {
+          ...prev.receiptDetails,
+          isFullyPaid: preset === '100_upfront',
+          previousPayments: 0,
+          amountReceived: nextDown,
+        },
+        paymentHistory: [],
+        updatedAt: new Date().toISOString(),
+      }));
+      setMobilePane('edit');
+      if (targetTab) {
+        setActiveTab(targetTab);
+      }
+      showNotice(`Cleared Client Details for New Corporation (${newRef})`);
+    }
+  };
+
   // Convert current document to the next stage in workflow & save current snapshot
   const handleConvertWorkflow = () => {
     const currentMeta = DOC_TYPE_OPTIONS.find((d) => d.id === doc.docType)!;
@@ -747,6 +826,17 @@ export default function App() {
               </span>
             )}
 
+            {/* + New Corporation Button */}
+            <button
+              type="button"
+              onClick={() => handleStartNewCorporation('registration_template', 'client')}
+              className="min-h-[38px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold border border-[#C59B27] bg-[#0B2545] hover:bg-[#133E7C] text-white rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
+              title="Start a new document for a New Corporation"
+            >
+              <Building2 className="w-3.5 h-3.5 text-[#E5B842]" />
+              <span>+ New Corporation</span>
+            </button>
+
             {/* Studio & Firm Settings Button */}
             <button
               type="button"
@@ -884,21 +974,32 @@ export default function App() {
         >
           {/* SEC Transaction Template Dropdown Selector — SEC Navy & Seal Gold Header */}
           <div className="p-3.5 sm:p-4 border-b border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.04] dark:bg-[#071526] space-y-2">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="sec-transaction-template-select"
                 className="text-xs font-bold text-[#0B2545] dark:text-[#E5B842]"
               >
                 SEC Philippines Transaction Template
               </label>
-              <button
-                type="button"
-                onClick={() => setIsCalcOpen(true)}
-                className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#133E7C] border border-[#C59B27]/60 rounded-lg text-white hover:bg-[#133E7C] transition-colors whitespace-nowrap shrink-0"
-              >
-                <Calculator className="w-3.5 h-3.5 text-[#E5B842]" />
-                <span>Fee Calculator</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleStartNewCorporation('registration_template')}
+                  className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-[#C59B27] hover:bg-[#E5B842] text-[#07182E] rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
+                  title="Start New Corporation Registration (eSPARC / OneSEC)"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Corporation</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsCalcOpen(true)}
+                  className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#133E7C] border border-[#C59B27]/60 rounded-lg text-white hover:bg-[#133E7C] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Calculator className="w-3.5 h-3.5 text-[#E5B842]" />
+                  <span>Fee Calculator</span>
+                </button>
+              </div>
             </div>
 
             <select
@@ -963,6 +1064,34 @@ export default function App() {
             {/* TAB 1: PARTICULARS, SCOPE & LINE ITEMS */}
             {activeTab === 'items' && (
               <div className="space-y-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="block font-semibold text-[#0B2545] dark:text-slate-200">
+                      Corporate Name / Proposed Company Name
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => handleStartNewCorporation('keep_template')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#0B2545] dark:text-[#E5B842] bg-[#C59B27]/20 hover:bg-[#C59B27]/35 border border-[#C59B27]/60 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>New Corporation Client</span>
+                    </button>
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={doc.client.companyName}
+                    onChange={(e) =>
+                      setDoc({
+                        ...doc,
+                        client: { ...doc.client, companyName: e.target.value },
+                      })
+                    }
+                    placeholder="Enter Corporate Name or Proposed Company Name (e.g., APEX VENTURES OPC / INC.)..."
+                    className={textareaBaseClass}
+                  />
+                </div>
+
                 <div>
                   <label className="block font-semibold text-[#0B2545] dark:text-slate-200 mb-1.5">
                     SEC Transaction Title / Subject
@@ -1223,8 +1352,29 @@ export default function App() {
                 </div>
 
                 <div className="pt-4 border-t border-slate-200/70 dark:border-white/[0.08] space-y-3.5">
-                  <div className="font-semibold text-slate-800 dark:text-slate-200">
-                    Client Corporation / Incorporator Details
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold text-[#0B2545] dark:text-[#E5B842]">
+                      Client Corporation / Incorporator Details
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleStartNewCorporation('registration_template', 'client')}
+                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] rounded-lg hover:bg-[#133E7C] dark:hover:bg-[#E5B842] transition-colors whitespace-nowrap"
+                      >
+                        <Building2 className="w-3.5 h-3.5" />
+                        <span>+ New Corporation (Registration)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleStartNewCorporation('keep_template', 'client')}
+                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border border-[#0B2545]/20 dark:border-[#C59B27]/35 bg-white dark:bg-[#0F243C] text-[#0B2545] dark:text-slate-100 rounded-lg hover:border-[#C59B27] transition-colors whitespace-nowrap"
+                        title="Clear client fields for a new corporation while keeping current fee items"
+                      >
+                        <RotateCcw className="w-3 h-3 text-[#C59B27]" />
+                        <span>Clear for New Corp</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div>
@@ -1240,6 +1390,7 @@ export default function App() {
                           client: { ...doc.client, companyName: e.target.value },
                         })
                       }
+                      placeholder="Enter Corporate Name or Proposed Company Name..."
                       className={textareaBaseClass}
                     />
                   </div>

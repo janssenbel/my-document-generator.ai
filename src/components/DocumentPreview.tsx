@@ -232,9 +232,11 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                         : 'Received From'}
                 </div>
                 <div className="font-display text-sm font-bold text-slate-950">
-                  {doc.client.companyName}
+                  {doc.client.companyName || '[NEW CORPORATION NAME]'}
                 </div>
-                <div className="text-xs text-slate-600 leading-snug">{doc.client.address}</div>
+                <div className="text-xs text-slate-600 leading-snug">
+                  {doc.client.address || '[Principal Office Address]'}
+                </div>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5 text-xs text-slate-600">
                   <span>
                     <strong className="font-medium text-slate-800">SEC Reg. No.:</strong>{' '}
@@ -248,7 +250,7 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                 </div>
                 <div className="text-xs text-slate-600">
                   <strong className="font-medium text-slate-800">Attention:</strong>{' '}
-                  {doc.client.attentionTo}
+                  {doc.client.attentionTo || 'Authorized Representative'}
                   {doc.client.designation ? ` — ${doc.client.designation}` : ''}
                 </div>
               </div>
@@ -297,9 +299,12 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                 </div>
                 <p className="text-[12.5px] text-slate-800 leading-relaxed">
                   RECEIVED from{' '}
-                  <strong className="font-semibold text-slate-950">{doc.client.companyName}</strong>{' '}
+                  <strong className="font-semibold text-slate-950">
+                    {doc.client.companyName || '[NEW CORPORATION NAME]'}
+                  </strong>{' '}
                   (TIN: <span className="font-mono tabular-nums">{doc.client.tin || 'N/A'}</span>),
-                  with principal office at {doc.client.address}, the sum of{' '}
+                  with principal office at {doc.client.address || '[Principal Office Address]'}, the
+                  sum of{' '}
                   <strong className="font-semibold text-slate-950 underline decoration-slate-400 underline-offset-4">
                     {amountInWords}
                   </strong>{' '}
@@ -695,7 +700,7 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                     </div>
                     <div className="text-slate-600 mt-1">
                       {doc.client.designation ? `${doc.client.designation} · ` : ''}
-                      {doc.client.companyName}
+                      {doc.client.companyName || '[NEW CORPORATION NAME]'}
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
                       Date Signed: _______________________
@@ -715,7 +720,7 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                     </div>
                     <div className="text-slate-600 mt-1">
                       {doc.docType === 'receipt'
-                        ? doc.client.companyName
+                        ? doc.client.companyName || '[NEW CORPORATION NAME]'
                         : provider.preparedByTitle}
                     </div>
                   </>
