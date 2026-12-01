@@ -148,7 +148,9 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
     const preset = SEC_TRANSACTION_PRESETS[sourceDoc.secCategory];
 
     const updatedReceiptDetails: ReceiptDetails = {
+      ...sourceDoc.receiptDetails,
       paymentMethod,
+      isFullyPaid: remainingBalance === 0,
       issuingBank: issuingBank.trim(),
       referenceNo: referenceNo.trim(),
       paymentDate: paymentDate || new Date().toISOString().slice(0, 10),
@@ -421,6 +423,7 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
                       Digital Wallet (GCash / Maya)
                     </option>
                     <option value="Cash">Cash</option>
+                    <option value="Others">Others</option>
                   </select>
                 </div>
 

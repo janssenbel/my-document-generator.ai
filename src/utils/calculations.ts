@@ -17,6 +17,11 @@ export interface DocumentTotals {
   trancheReimbursablesPayable: number;
   trancheTotalDueNow: number;
   remainingBalanceAfterTranche: number;
+  // Simplified Tranche & Receipt figures
+  effectiveFullServiceFee: number;
+  effectiveDownpayment: number;
+  effectiveRemainingBalance: number;
+  isFullyPaid: boolean;
 }
 
 export function calculateDocumentTotals(doc: SECDocument): DocumentTotals {
@@ -47,7 +52,17 @@ export function calculateDocumentTotals(doc: SECDocument): DocumentTotals {
   const profFeeNetReceivable = profFeeRaw;
 
   const fullGrossContract = profFeeGross + totalReimbursables;
-  const fullNetPayable = profFeeNetReceivable + totalReimbursables;
+  const itemizedFullTotal = profFeeNetReceivable + totalReimbursables;
+
+  const hasCustomFullFee =
+    Boolean(doc.receiptDetails?.overrideAutoAmount) &&
+    Number(doc.receiptDetails?.totalContractPrice) > 0;
+
+  const effectiveFullServiceFee = hasCustomFullFee
+    ? Number(doc.receiptDetails.totalContractPrice)
+    : itemizedFullTotal;
+
+  const fullNetPayable = effectiveFullServiceFee;
 
   const profPercent = doc.taxConfig.applyTrancheSplit
     ? Math.min(100, Math.max(0, Number(doc.taxConfig.profFeeBillingPercent) || 0)) / 100
@@ -56,10 +71,33 @@ export function calculateDocumentTotals(doc: SECDocument): DocumentTotals {
     ? Math.min(100, Math.max(0, Number(doc.taxConfig.statutoryBillingPercent) || 0)) / 100
     : 1;
 
-  const trancheProfFeePayable = profFeeNetReceivable * profPercent;
-  const trancheReimbursablesPayable = totalReimbursables * statPercent;
-  const trancheTotalDueNow = trancheProfFeePayable + trancheReimbursablesPayable;
-  const remainingBalanceAfterTranche = Math.max(0, fullNetPayable - trancheTotalDueNow);
+  const computedTrancheProf = profFeeNetReceivable * profPercent;
+  const computedTrancheReimb = totalReimbursables * statPercent;
+  const defaultTrancheDue = computedTrancheProf + computedTrancheReimb;
+
+  const isFullyPaid = Boolean(doc.receiptDetails?.isFullyPaid);
+
+  const rawDownpayment = isFullyPaid
+    ? effectiveFullServiceFee
+    : doc.receiptDetails?.overrideAutoAmount
+      ? Number(doc.receiptDetails?.amountReceived) || 0
+      : doc.taxConfig.applyTrancheSplit
+        ? defaultTrancheDue
+        : effectiveFullServiceFee;
+
+  const effectiveDownpayment = Math.min(
+    effectiveFullServiceFee,
+    Math.max(0, Math.round(rawDownpayment * 100) / 100)
+  );
+
+  const effectiveRemainingBalance = isFullyPaid
+    ? 0
+    : Math.max(0, Math.round((effectiveFullServiceFee - effectiveDownpayment) * 100) / 100);
+
+  const trancheProfFeePayable = computedTrancheProf;
+  const trancheReimbursablesPayable = computedTrancheReimb;
+  const trancheTotalDueNow = effectiveDownpayment;
+  const remainingBalanceAfterTranche = effectiveRemainingBalance;
 
   return {
     profFeeGross,
@@ -77,6 +115,10 @@ export function calculateDocumentTotals(doc: SECDocument): DocumentTotals {
     trancheReimbursablesPayable,
     trancheTotalDueNow,
     remainingBalanceAfterTranche,
+    effectiveFullServiceFee,
+    effectiveDownpayment,
+    effectiveRemainingBalance,
+    isFullyPaid: isFullyPaid || effectiveRemainingBalance === 0,
   };
 }
 

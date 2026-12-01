@@ -93,21 +93,17 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
   const profItems = doc.lineItems.filter((i) => i.category === 'professional_fee');
   const reimbursableItems = doc.lineItems.filter((i) => i.category !== 'professional_fee');
 
-  // For Acknowledgement Receipt ledger
-  const effectiveContractTotal = doc.receiptDetails.overrideAutoAmount
-    ? doc.receiptDetails.totalContractPrice
-    : totals.fullNetPayable;
-  const effectiveAmountReceived = doc.receiptDetails.overrideAutoAmount
-    ? doc.receiptDetails.amountReceived
-    : doc.taxConfig.applyTrancheSplit
-      ? totals.trancheTotalDueNow
-      : totals.fullNetPayable;
-  const previousPaid = Number(doc.receiptDetails.previousPayments) || 0;
-  const remainingAfterReceipt = Math.max(
-    0,
-    effectiveContractTotal - previousPaid - effectiveAmountReceived
-  );
+  // Simplified Full Service Fee, Downpayment / Initial Payment & Remaining Balance
+  const effectiveContractTotal = totals.effectiveFullServiceFee;
+  const effectiveAmountReceived = totals.effectiveDownpayment;
+  const remainingAfterReceipt = totals.effectiveRemainingBalance;
   const amountInWords = amountToWordsPHP(effectiveAmountReceived);
+  const displayPaymentChannel =
+    doc.receiptDetails.paymentMethod === 'Others' && doc.receiptDetails.customPaymentMethod
+      ? doc.receiptDetails.customPaymentMethod
+      : doc.receiptDetails.paymentMethod;
+  const paymentTermsText =
+    doc.taxConfig.trancheDescription || '50% Downpayment and 50% Upon Completion';
 
   return (
     <div ref={containerRef} className="w-full">
@@ -274,11 +270,9 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                     {doc.processingTimeline}
                   </div>
                 )}
-                {doc.docType === 'billing' && doc.taxConfig.applyTrancheSplit && (
-                  <div className="text-xs text-slate-700 font-medium pt-0.5">
-                    Billing Milestone: {doc.taxConfig.trancheDescription}
-                  </div>
-                )}
+                <div className="text-xs text-[#0B2545] font-medium pt-0.5">
+                  <span className="font-semibold">Mode of Payment:</span> {paymentTermsText}
+                </div>
               </div>
             </div>
 
@@ -324,7 +318,7 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                   <div>
                     <div className="text-slate-500">Payment Mode</div>
                     <div className="font-medium text-slate-900 mt-0.5">
-                      {doc.receiptDetails.paymentMethod}
+                      {displayPaymentChannel}
                     </div>
                   </div>
                   <div>
@@ -536,28 +530,28 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                 ) : (
                   <div className="p-3 bg-slate-50 border border-slate-200 space-y-1">
                     <div className="text-[10.5px] font-semibold text-slate-700 uppercase tracking-wider">
-                      Account Statement Ledger
+                      Payment & Settlement Summary
                     </div>
                     <div className="flex justify-between text-slate-700">
-                      <span>Total Engagement Contract Price:</span>
+                      <span>Full Service Fee:</span>
                       <span className="font-mono font-medium tabular-nums">
                         {formatPHP(effectiveContractTotal)}
                       </span>
                     </div>
-                    <div className="flex justify-between text-slate-600">
-                      <span>Less: Prior Payments Credited:</span>
-                      <span className="font-mono tabular-nums">({formatPHP(previousPaid)})</span>
-                    </div>
                     <div className="flex justify-between text-slate-900 font-semibold">
-                      <span>Less: Amount Paid Under This Receipt:</span>
+                      <span>
+                        {totals.isFullyPaid
+                          ? 'Full Amount Paid / Settled:'
+                          : 'Downpayment / Initial Payment:'}
+                      </span>
                       <span className="font-mono tabular-nums">
-                        ({formatPHP(effectiveAmountReceived)})
+                        {formatPHP(effectiveAmountReceived)}
                       </span>
                     </div>
-                    <div className="flex justify-between pt-1 border-t border-slate-300 font-bold text-slate-950">
-                      <span>Remaining Account Balance:</span>
+                    <div className="flex justify-between pt-1 border-t border-slate-300 font-bold text-[#0B2545]">
+                      <span>Remaining Balance:</span>
                       <span className="font-mono tabular-nums">
-                        {formatPHP(remainingAfterReceipt)}
+                        {totals.isFullyPaid ? '₱0.00 (FULLY PAID)' : formatPHP(remainingAfterReceipt)}
                       </span>
                     </div>
                   </div>
@@ -599,60 +593,39 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ doc, provider 
                 )}
 
                 <div className="flex justify-between py-1.5 border-t-2 border-[#0B2545] text-sm font-bold text-[#0B2545]">
-                  <span>
-                    {doc.docType === 'quotation'
-                      ? 'TOTAL ESTIMATED INVESTMENT:'
-                      : doc.docType === 'receipt'
-                        ? 'TOTAL ENGAGEMENT ASSESSMENT:'
-                        : 'TOTAL CONTRACT PAYABLE:'}
+                  <span>FULL SERVICE FEE:</span>
+                  <span className="font-mono tabular-nums">
+                    {formatPHP(effectiveContractTotal)}
                   </span>
-                  <span className="font-mono tabular-nums">{formatPHP(totals.fullNetPayable)}</span>
                 </div>
 
-                {/* Tranche / Milestone Split Box */}
-                {doc.taxConfig.applyTrancheSplit && doc.docType !== 'receipt' && (
-                  <div className="mt-1.5 p-2.5 bg-[#0B2545] border-l-4 border-[#C59B27] text-white space-y-1">
-                    <div className="flex justify-between text-[11px] text-slate-200">
-                      <span>
-                        Assistance Fee Tranche ({doc.taxConfig.profFeeBillingPercent}%):
-                      </span>
-                      <span className="font-mono tabular-nums">
-                        {formatPHP(totals.trancheProfFeePayable)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[11px] text-slate-200">
-                      <span>
-                        Statutory & Out-of-Pocket Advance ({doc.taxConfig.statutoryBillingPercent}%):
-                      </span>
-                      <span className="font-mono tabular-nums">
-                        {formatPHP(totals.trancheReimbursablesPayable)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between pt-1 border-t border-[#C59B27]/40 text-xs font-bold text-[#E5B842]">
-                      <span>AMOUNT DUE THIS TRANCHE:</span>
-                      <span className="font-mono text-sm tabular-nums">
-                        {formatPHP(totals.trancheTotalDueNow)}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-[11px] text-slate-200">
-                      <span>Balance Upon SEC Approval:</span>
-                      <span className="font-mono tabular-nums">
-                        {formatPHP(totals.remainingBalanceAfterTranche)}
-                      </span>
-                    </div>
+                {/* Simplified Tranche / Downpayment / Settlement Box */}
+                <div className="mt-1.5 p-2.5 bg-[#0B2545] border-l-4 border-[#C59B27] text-white space-y-1">
+                  <div className="flex justify-between text-[11px] text-slate-200">
+                    <span>Mode of Payment:</span>
+                    <span className="font-semibold text-right pl-2">{paymentTermsText}</span>
                   </div>
-                )}
-
-                {doc.docType === 'receipt' && (
-                  <div className="mt-1.5 p-2.5 bg-[#0B2545] border-l-4 border-[#C59B27] text-white flex justify-between items-center">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[#E5B842]">
-                      Amount Received (PHP):
+                  <div className="flex justify-between pt-1 border-t border-[#C59B27]/40 text-xs font-bold text-[#E5B842]">
+                    <span>
+                      {totals.isFullyPaid
+                        ? 'AMOUNT PAID (FULLY SETTLED):'
+                        : doc.docType === 'receipt'
+                          ? 'AMOUNT RECEIVED:'
+                          : 'DOWNPAYMENT / INITIAL PAYMENT:'}
                     </span>
-                    <span className="font-mono text-base font-bold tabular-nums">
+                    <span className="font-mono text-sm tabular-nums">
                       {formatPHP(effectiveAmountReceived)}
                     </span>
                   </div>
-                )}
+                  <div className="flex justify-between text-[11px] text-slate-200">
+                    <span>Remaining Balance:</span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {totals.isFullyPaid
+                        ? '₱0.00 (FULLY PAID)'
+                        : formatPHP(remainingAfterReceipt)}
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
 

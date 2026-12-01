@@ -64,8 +64,27 @@ export interface TaxConfig {
   trancheDescription: string;
 }
 
+export type PaymentTermsPreset =
+  | '50_50'
+  | '50_prof_100_sec'
+  | '30_70'
+  | '70_30'
+  | '100_upfront'
+  | 'milestone_50_30_20'
+  | 'other';
+
+export type PaymentChannelOption =
+  | 'Bank Transfer / PESONet / InstaPay'
+  | "Corporate / Manager's Check"
+  | 'Digital Wallet (GCash / Maya)'
+  | 'Cash'
+  | 'Others';
+
 export interface ReceiptDetails {
-  paymentMethod: 'Bank Transfer / PESONet / InstaPay' | 'Corporate / Manager\'s Check' | 'Cash' | 'Digital Wallet (GCash / Maya)';
+  paymentMethod: PaymentChannelOption;
+  customPaymentMethod?: string;
+  paymentTermsPreset?: PaymentTermsPreset;
+  isFullyPaid?: boolean;
   issuingBank: string;
   referenceNo: string;
   paymentDate: string;
@@ -80,7 +99,7 @@ export interface PaymentRecord {
   id: string;
   receiptNo: string;
   paymentDate: string;
-  paymentMethod: ReceiptDetails['paymentMethod'];
+  paymentMethod: PaymentChannelOption;
   issuingBank: string;
   referenceNo: string;
   paymentPurpose: string;

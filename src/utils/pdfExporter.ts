@@ -244,6 +244,17 @@ export function buildA4VectorPdf(doc: SECDocument, provider: ProviderProfile): G
     rightScopeY += timelineLines.length * 3.6;
   }
 
+  const paymentTermsText =
+    doc.taxConfig.trancheDescription || '50% Downpayment and 50% Upon Completion';
+  pdf.setFont('helvetica', 'bold');
+  pdf.setTextColor(11, 37, 69);
+  const termsScopeLines = pdf.splitTextToSize(
+    cleanPdfText(`Mode of Payment: ${paymentTermsText}`),
+    76
+  );
+  pdf.text(termsScopeLines, marginX + 104, rightScopeY);
+  rightScopeY += termsScopeLines.length * 3.6;
+
   y = Math.max(leftClientY, rightScopeY) + 4.5;
   pdf.setDrawColor(203, 213, 225);
   pdf.setLineWidth(0.25);
@@ -251,20 +262,14 @@ export function buildA4VectorPdf(doc: SECDocument, provider: ProviderProfile): G
   y += 4.5;
 
   // 3. IF ACKNOWLEDGEMENT RECEIPT: FORMAL CERTIFICATION BOX
-  const effectiveContractTotal = doc.receiptDetails.overrideAutoAmount
-    ? doc.receiptDetails.totalContractPrice
-    : totals.fullNetPayable;
-  const effectiveAmountReceived = doc.receiptDetails.overrideAutoAmount
-    ? doc.receiptDetails.amountReceived
-    : doc.taxConfig.applyTrancheSplit
-      ? totals.trancheTotalDueNow
-      : totals.fullNetPayable;
-  const previousPaid = Number(doc.receiptDetails.previousPayments) || 0;
-  const remainingAfterReceipt = Math.max(
-    0,
-    effectiveContractTotal - previousPaid - effectiveAmountReceived
-  );
+  const effectiveContractTotal = totals.effectiveFullServiceFee;
+  const effectiveAmountReceived = totals.effectiveDownpayment;
+  const remainingAfterReceipt = totals.effectiveRemainingBalance;
   const amountInWords = amountToWordsPHP(effectiveAmountReceived);
+  const displayPaymentChannel =
+    doc.receiptDetails.paymentMethod === 'Others' && doc.receiptDetails.customPaymentMethod
+      ? doc.receiptDetails.customPaymentMethod
+      : doc.receiptDetails.paymentMethod;
 
   if (doc.docType === 'receipt') {
     const certText = cleanPdfText(
@@ -306,7 +311,7 @@ export function buildA4VectorPdf(doc: SECDocument, provider: ProviderProfile): G
     pdf.setTextColor(51, 65, 85);
     pdf.text(
       cleanPdfText(
-        `Mode: ${doc.receiptDetails.paymentMethod}   |   Bank/Channel: ${doc.receiptDetails.issuingBank || '-'}   |   Ref: ${doc.receiptDetails.referenceNo || '-'}   |   Date: ${doc.receiptDetails.paymentDate || doc.issueDate}`
+        `Mode: ${displayPaymentChannel}   |   Bank/Channel: ${doc.receiptDetails.issuingBank || '-'}   |   Ref: ${doc.receiptDetails.referenceNo || '-'}   |   Date: ${doc.receiptDetails.paymentDate || doc.issueDate}`
       ),
       marginX + 4,
       metaRowY
@@ -487,31 +492,36 @@ export function buildA4VectorPdf(doc: SECDocument, provider: ProviderProfile): G
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(7.5);
     pdf.setTextColor(51, 65, 85);
-    pdf.text('ACCOUNT STATEMENT LEDGER', marginX + 3, summaryStartY + 4.5);
+    pdf.text('PAYMENT & SETTLEMENT SUMMARY', marginX + 3, summaryStartY + 4.5);
 
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.8);
     pdf.setTextColor(30, 41, 59);
-    pdf.text('Total Engagement Contract:', marginX + 3, summaryStartY + 9.5);
-    pdf.text(formatPdfCurrency(effectiveContractTotal), marginX + 85, summaryStartY + 9.5, {
-      align: 'right',
-    });
-
-    pdf.text('Less: Prior Payments Credited:', marginX + 3, summaryStartY + 14);
-    pdf.text(`(${formatPdfCurrency(previousPaid)})`, marginX + 85, summaryStartY + 14, {
+    pdf.text('Full Service Fee:', marginX + 3, summaryStartY + 10.5);
+    pdf.text(formatPdfCurrency(effectiveContractTotal), marginX + 85, summaryStartY + 10.5, {
       align: 'right',
     });
 
     pdf.setFont('helvetica', 'bold');
-    pdf.text('Less: Paid Under This Receipt:', marginX + 3, summaryStartY + 18.5);
-    pdf.text(`(${formatPdfCurrency(effectiveAmountReceived)})`, marginX + 85, summaryStartY + 18.5, {
+    pdf.text(
+      totals.isFullyPaid ? 'Full Amount Paid / Settled:' : 'Downpayment / Initial Payment:',
+      marginX + 3,
+      summaryStartY + 16.5
+    );
+    pdf.text(formatPdfCurrency(effectiveAmountReceived), marginX + 85, summaryStartY + 16.5, {
       align: 'right',
     });
 
-    pdf.text('Remaining Account Balance:', marginX + 3, summaryStartY + 24);
-    pdf.text(formatPdfCurrency(remainingAfterReceipt), marginX + 85, summaryStartY + 24, {
-      align: 'right',
-    });
+    pdf.setTextColor(11, 37, 69);
+    pdf.text('Remaining Balance:', marginX + 3, summaryStartY + 23);
+    pdf.text(
+      totals.isFullyPaid ? 'PHP 0.00 (FULLY PAID)' : formatPdfCurrency(remainingAfterReceipt),
+      marginX + 85,
+      summaryStartY + 23,
+      {
+        align: 'right',
+      }
+    );
   }
 
   // Right Column: Totals Breakdown
@@ -540,28 +550,20 @@ export function buildA4VectorPdf(doc: SECDocument, provider: ProviderProfile): G
   pdf.line(rightLabelX, rightTotY - 2, pageW - marginX, rightTotY - 2);
   rightTotY += 2;
 
-  const grandLabel =
-    doc.docType === 'quotation'
-      ? 'TOTAL ESTIMATED INVESTMENT:'
+  addTotalRow('FULL SERVICE FEE:', formatPdfCurrency(effectiveContractTotal), true);
+  addTotalRow(
+    totals.isFullyPaid
+      ? 'AMOUNT PAID (FULLY SETTLED):'
       : doc.docType === 'receipt'
-        ? 'AMOUNT RECEIVED (PHP):'
-        : 'TOTAL CONTRACT PAYABLE:';
-  const grandValue =
-    doc.docType === 'receipt' ? effectiveAmountReceived : totals.fullNetPayable;
-  addTotalRow(grandLabel, formatPdfCurrency(grandValue), true);
-
-  if (doc.taxConfig.applyTrancheSplit && doc.docType !== 'receipt') {
-    rightTotY += 1;
-    addTotalRow(
-      `AMOUNT DUE THIS TRANCHE (${doc.taxConfig.profFeeBillingPercent}% Prof + ${doc.taxConfig.statutoryBillingPercent}% SEC):`,
-      formatPdfCurrency(totals.trancheTotalDueNow),
-      true
-    );
-    addTotalRow(
-      'Balance Upon SEC Approval:',
-      formatPdfCurrency(totals.remainingBalanceAfterTranche)
-    );
-  }
+        ? 'AMOUNT RECEIVED:'
+        : 'DOWNPAYMENT / INITIAL PAYMENT:',
+    formatPdfCurrency(effectiveAmountReceived),
+    true
+  );
+  addTotalRow(
+    'Remaining Balance:',
+    totals.isFullyPaid ? 'PHP 0.00 (FULLY PAID)' : formatPdfCurrency(remainingAfterReceipt)
+  );
 
   y = Math.max(summaryStartY + 32, rightTotY + 3);
 
