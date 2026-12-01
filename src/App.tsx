@@ -6,6 +6,7 @@ import {
   Calculator,
   Copy,
   Check,
+  ArrowLeft,
   ArrowRight,
   Bookmark,
   FileText,
@@ -67,6 +68,7 @@ const DOC_TYPE_OPTIONS: {
   prefix: string;
   nextType: DocumentType;
   nextLabel: string;
+  helperText: string;
 }[] = [
   {
     id: 'quotation',
@@ -75,22 +77,16 @@ const DOC_TYPE_OPTIONS: {
     prefix: 'QTN',
     nextType: 'billing',
     nextLabel: 'Convert to Billing Statement',
+    helperText: 'Price proposal & checklist of requirements to send to a client before starting.',
   },
   {
     id: 'billing',
     label: 'Billing Statement',
     shortLabel: 'Billing',
     prefix: 'SOA',
-    nextType: 'invoice',
-    nextLabel: 'Convert to Service Invoice',
-  },
-  {
-    id: 'invoice',
-    label: 'Service Invoice',
-    shortLabel: 'Invoice',
-    prefix: 'INV',
     nextType: 'receipt',
     nextLabel: 'Issue Acknowledgement Receipt',
+    helperText: 'Statement of account asking the client to pay the downpayment or balance.',
   },
   {
     id: 'receipt',
@@ -99,6 +95,7 @@ const DOC_TYPE_OPTIONS: {
     prefix: 'AR',
     nextType: 'quotation',
     nextLabel: 'Start New Quotation',
+    helperText: 'Official proof of payment confirming money received from the client.',
   },
 ];
 
@@ -687,7 +684,7 @@ export default function App() {
       }
       return [updated, ...prev];
     });
-    showNotice(`Saved ${updated.referenceNo} to Ledger`);
+    showNotice(`Saved ${updated.referenceNo} to Corporation`);
   };
 
   const handleAddLineItem = (category: LineItemCategory) => {
@@ -761,15 +758,19 @@ export default function App() {
               quantity: 1,
               unitPrice: res.lrfFee,
             },
-            {
-              id: `calc-dst-${Date.now()}`,
-              description: `BIR Documentary Stamp Tax on Subscribed Capital (${formatPHP(res.subscribedCapital)})`,
-              subtext:
-                'Computed at ₱2.00 per ₱200.00 (1.0%) of Subscribed Capital Stock + ₱30 stamp',
-              category: 'bir_tax_dst',
-              quantity: 1,
-              unitPrice: res.birDstFee,
-            },
+            ...(res.includeBirDst
+              ? [
+                  {
+                    id: `calc-dst-${Date.now()}`,
+                    description: `BIR Documentary Stamp Tax on Subscribed Capital (${formatPHP(res.subscribedCapital)})`,
+                    subtext:
+                      'Computed at ₱2.00 per ₱200.00 (1.0%) of Subscribed Capital Stock + ₱30 stamp',
+                    category: 'bir_tax_dst' as const,
+                    quantity: 1,
+                    unitPrice: res.birDstFee,
+                  },
+                ]
+              : []),
           ]
         : [
             {
@@ -788,21 +789,29 @@ export default function App() {
               quantity: 1,
               unitPrice: res.lrfFee,
             },
-            {
-              id: `calc-dst-${Date.now()}`,
-              description: `BIR Documentary Stamp Tax on New Subscriptions (${formatPHP(res.subscribedCapital)})`,
-              subtext:
-                'Computed at ₱2.00 per ₱200.00 (1.0%) of newly subscribed shares under BIR Form 2000',
-              category: 'bir_tax_dst',
-              quantity: 1,
-              unitPrice: res.birDstFee,
-            },
+            ...(res.includeBirDst
+              ? [
+                  {
+                    id: `calc-dst-${Date.now()}`,
+                    description: `BIR Documentary Stamp Tax on New Subscriptions (${formatPHP(res.subscribedCapital)})`,
+                    subtext:
+                      'Computed at ₱2.00 per ₱200.00 (1.0%) of newly subscribed shares under BIR Form 2000',
+                    category: 'bir_tax_dst' as const,
+                    quantity: 1,
+                    unitPrice: res.birDstFee,
+                  },
+                ]
+              : []),
           ];
 
     setDoc((prev) =>
       syncDocWithNewLineItems(prev, [...keptProfessionalAndOop, ...computedStatutoryItems])
     );
-    showNotice('Applied statutory SEC & BIR capital fees');
+    showNotice(
+      res.includeBirDst
+        ? 'Applied statutory SEC & BIR DST capital fees'
+        : 'Applied statutory SEC capital fees'
+    );
   };
 
   const handleCopyClientSummary = () => {
@@ -938,7 +947,7 @@ export default function App() {
                 : ''
             }`}
           >
-            Saved Ledger ({savedDocs.length})
+            Corporation ({savedDocs.length})
           </button>
         </nav>
 
@@ -956,34 +965,29 @@ export default function App() {
         </div>
       </header>
 
-      {/* Workspace Control Bar (SEC Philippines Navy & Gold Accents) */}
-      <div className="no-print bg-white dark:bg-[#0B192C] border-b border-[#0B2545]/15 dark:border-[#C59B27]/20 px-3 sm:px-6 py-2.5 sm:py-3">
+      {/* Workspace Control Bar (Clean & Simple SEC Philippines Navy & Gold Motif) */}
+      <div className="no-print bg-white dark:bg-[#0B192C] border-b border-[#0B2545]/15 dark:border-[#C59B27]/20 px-3 sm:px-6 py-2.5">
         <div className="max-w-[1440px] mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           {/* Document Type Segmented Switcher */}
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline text-xs font-semibold text-[#0B2545] dark:text-[#E5B842] mr-1 shrink-0">
-              Document:
-            </span>
-            <div className="grid grid-cols-4 sm:flex items-center gap-1 p-1 bg-[#0B2545]/[0.06] dark:bg-[#071526] border border-[#0B2545]/15 dark:border-[#C59B27]/25 rounded-xl w-full sm:w-auto">
-              {DOC_TYPE_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => handleSelectDocType(opt.id)}
-                  className={`min-h-[36px] sm:min-h-[32px] px-2 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
-                    doc.docType === opt.id
-                      ? 'bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] shadow-xs'
-                      : 'text-slate-700 dark:text-slate-300 hover:text-[#0B2545] dark:hover:text-[#E5B842]'
-                  }`}
-                >
-                  <span className="sm:hidden">{opt.shortLabel}</span>
-                  <span className="hidden sm:inline">{opt.label}</span>
-                </button>
-              ))}
-            </div>
+          <div className="grid grid-cols-3 sm:flex items-center gap-1 p-1 bg-[#0B2545]/[0.06] dark:bg-[#071526] border border-[#0B2545]/15 dark:border-[#C59B27]/25 rounded-xl w-full sm:w-auto">
+            {DOC_TYPE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleSelectDocType(opt.id)}
+                className={`min-h-[36px] sm:min-h-[32px] px-2 sm:px-3.5 py-1.5 text-[11px] sm:text-xs font-semibold rounded-lg transition-all whitespace-nowrap shrink-0 ${
+                  doc.docType === opt.id
+                    ? 'bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] shadow-xs'
+                    : 'text-slate-700 dark:text-slate-300 hover:text-[#0B2545] dark:hover:text-[#E5B842]'
+                }`}
+              >
+                <span className="sm:hidden">{opt.shortLabel}</span>
+                <span className="hidden sm:inline">{opt.label}</span>
+              </button>
+            ))}
           </div>
 
-          {/* Right Toolbar: Single-Row Horizontal Scroll on iPhone Portrait */}
+          {/* Right Toolbar: Clean Essential Actions */}
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 sm:flex-wrap sm:justify-end">
             {savedToast && (
               <span className="text-xs font-semibold text-[#0B2545] dark:text-[#E5B842] px-2.5 py-1 bg-[#C59B27]/20 border border-[#C59B27]/50 rounded-lg whitespace-nowrap shrink-0">
@@ -994,22 +998,38 @@ export default function App() {
             {/* + New Corporation Button */}
             <button
               type="button"
-              onClick={() => handleStartNewCorporation('registration_template', 'client')}
-              className="min-h-[38px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold border border-[#C59B27] bg-[#0B2545] hover:bg-[#133E7C] text-white rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
-              title="Start a new document for a New Corporation"
+              onClick={() => handleStartNewCorporation('registration_template', 'items')}
+              className="min-h-[36px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border border-[#C59B27] bg-[#0B2545] hover:bg-[#133E7C] text-white rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
             >
               <Building2 className="w-3.5 h-3.5 text-[#E5B842]" />
               <span>+ New Corporation</span>
             </button>
 
-            {/* Studio & Firm Settings Button */}
             <button
               type="button"
-              onClick={() => setIsProviderOpen(true)}
+              onClick={() => setReceiptModalSourceDoc(doc)}
               className={secondaryActionBtnClass}
             >
-              <Settings className="w-3.5 h-3.5 text-[#C59B27]" />
-              <span>Studio Settings</span>
+              <FileCheck2 className="w-3.5 h-3.5 text-[#C59B27]" />
+              <span>Issue Receipt</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSaveToLedger}
+              className={secondaryActionBtnClass}
+            >
+              <Bookmark className="w-3.5 h-3.5 text-[#C59B27]" />
+              <span>Save</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDirectSafariPrint}
+              className={secondaryActionBtnClass}
+            >
+              <Printer className="w-3.5 h-3.5 text-[#C59B27]" />
+              <span>Print</span>
             </button>
 
             {/* In-App PWA / iPhone Home Screen Icon Button */}
@@ -1027,70 +1047,10 @@ export default function App() {
               aria-label="Toggle dark mode"
             >
               {isDark ? (
-                <>
-                  <Sun className="w-3.5 h-3.5 text-[#E5B842]" />
-                  <span>Light</span>
-                </>
+                <Sun className="w-3.5 h-3.5 text-[#E5B842]" />
               ) : (
-                <>
-                  <Moon className="w-3.5 h-3.5 text-[#0B2545]" />
-                  <span>Dark</span>
-                </>
+                <Moon className="w-3.5 h-3.5 text-[#0B2545]" />
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDirectSafariPrint}
-              className={secondaryActionBtnClass}
-            >
-              <Printer className="w-3.5 h-3.5 text-[#C59B27]" />
-              <span>Safari Print</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSaveToLedger}
-              className={secondaryActionBtnClass}
-            >
-              <Bookmark className="w-3.5 h-3.5 text-[#C59B27]" />
-              <span>Save</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCopyClientSummary}
-              className={secondaryActionBtnClass}
-            >
-              {copiedSummary ? (
-                <>
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3.5 h-3.5 text-[#C59B27]" />
-                  <span>Copy Summary</span>
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setReceiptModalSourceDoc(doc)}
-              className="min-h-[38px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold border border-[#C59B27] bg-[#0B2545] hover:bg-[#133E7C] text-white rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
-            >
-              <FileCheck2 className="w-3.5 h-3.5 text-[#E5B842]" />
-              <span>Issue Receipt</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleConvertWorkflow}
-              className="min-h-[38px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold border border-[#C59B27] bg-[#C59B27]/15 hover:bg-[#0B2545] dark:hover:bg-[#C59B27] text-[#0B2545] dark:text-[#E5B842] hover:text-white dark:hover:text-[#07182E] rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              <span>{DOC_TYPE_OPTIONS.find((d) => d.id === doc.docType)?.nextLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -1109,7 +1069,7 @@ export default function App() {
             }`}
           >
             <Edit3 className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Edit Details</span>
+            <span className="truncate">Edit Form</span>
           </button>
           <button
             type="button"
@@ -1121,7 +1081,7 @@ export default function App() {
             }`}
           >
             <Eye className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">A4 Sheet ({formatPHP(totals.fullNetPayable)})</span>
+            <span className="truncate">A4 Preview ({formatPHP(totals.fullNetPayable)})</span>
           </button>
         </div>
       </div>
@@ -1131,49 +1091,37 @@ export default function App() {
         id="workspace"
         className="flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 py-3.5 sm:py-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start"
       >
-        {/* Left Column: Editor & SEC Presets (5 Cols on Desktop, Toggled on Mobile, Hidden on Print) */}
+        {/* Left Column: Simple & Direct Editor (5 Cols on Desktop) */}
         <section
           className={`no-print lg:col-span-5 bg-white dark:bg-[#0B192C] border border-[#0B2545]/15 dark:border-[#C59B27]/25 shadow-xs rounded-2xl overflow-hidden flex flex-col ${
             mobilePane === 'preview' ? 'hidden lg:flex' : 'flex'
           }`}
         >
-          {/* SEC Transaction Template Dropdown Selector — SEC Navy & Seal Gold Header */}
-          <div className="p-3.5 sm:p-4 border-b border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.04] dark:bg-[#071526] space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* SEC Service Template Dropdown Selector */}
+          <div className="p-3.5 sm:p-4 border-b border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.04] dark:bg-[#071526]">
+            <div className="flex items-center justify-between gap-2 mb-2">
               <label
                 htmlFor="sec-transaction-template-select"
                 className="text-xs font-bold text-[#0B2545] dark:text-[#E5B842]"
               >
-                SEC Philippines Transaction Template
+                SEC Service Template
               </label>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleStartNewCorporation('registration_template')}
-                  className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-[#C59B27] hover:bg-[#E5B842] text-[#07182E] rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
-                  title="Start New Corporation Registration (eSPARC / OneSEC)"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>New Corporation</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsCalcOpen(true)}
-                  className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#133E7C] border border-[#C59B27]/60 rounded-lg text-white hover:bg-[#133E7C] transition-colors whitespace-nowrap shrink-0"
-                >
-                  <Calculator className="w-3.5 h-3.5 text-[#E5B842]" />
-                  <span>Fee Calculator</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsCalcOpen(true)}
+                className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#133E7C] border border-[#C59B27]/60 rounded-lg text-white hover:bg-[#133E7C] transition-colors whitespace-nowrap shrink-0"
+              >
+                <Calculator className="w-3.5 h-3.5 text-[#E5B842]" />
+                <span>SEC Fee Calculator</span>
+              </button>
             </div>
-
             <select
               id="sec-transaction-template-select"
               value={doc.secCategory}
               onChange={(e) =>
                 handleSelectSECPreset(e.target.value as SECTransactionCategory)
               }
-              className="w-full min-h-[44px] sm:min-h-[40px] px-3.5 py-2 text-xs font-semibold bg-white dark:bg-[#081526] border border-[#0B2545]/25 dark:border-[#C59B27]/35 text-[#0B2545] dark:text-slate-100 rounded-xl focus:outline-none focus:border-[#0B2545] dark:focus:border-[#E5B842] focus:ring-2 focus:ring-[#C59B27]/25 transition-all"
+              className="w-full min-h-[42px] px-3.5 py-2 text-xs font-semibold bg-white dark:bg-[#081526] border border-[#0B2545]/25 dark:border-[#C59B27]/35 text-[#0B2545] dark:text-slate-100 rounded-xl focus:outline-none focus:border-[#0B2545] dark:focus:border-[#E5B842] focus:ring-2 focus:ring-[#C59B27]/25 transition-all"
             >
               {(Object.keys(SEC_TRANSACTION_PRESETS) as SECTransactionCategory[]).map(
                 (catKey) => {
@@ -1197,12 +1145,9 @@ export default function App() {
             {[
               { id: 'items', label: '1. Fees & Scope' },
               { id: 'client', label: '2. Client & Dates' },
-              {
-                id: 'tax_receipt',
-                label: '3. Tranche & Receipt',
-              },
+              { id: 'tax_receipt', label: '3. Payment' },
               { id: 'checklist', label: '4. Checklist & Notes' },
-              { id: 'saved', label: `5. Ledger (${savedDocs.length})` },
+              { id: 'saved', label: `5. Corporation (${savedDocs.length})` },
             ].map((tab) => {
               const isSelected = activeTab === tab.id;
               return (
@@ -1212,7 +1157,7 @@ export default function App() {
                   role="tab"
                   aria-selected={isSelected}
                   onClick={() => setActiveTab(tab.id as EditorTab)}
-                  className={`flex-1 sm:flex-initial min-h-[40px] px-3 py-2 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap text-center justify-center inline-flex items-center ${
+                  className={`flex-1 sm:flex-initial min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-xl border transition-all whitespace-nowrap text-center justify-center inline-flex items-center ${
                     isSelected
                       ? 'bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border-[#C59B27] shadow-sm ring-2 ring-[#C59B27]/35'
                       : 'bg-white dark:bg-[#0B192C] text-slate-700 dark:text-slate-200 border-[#0B2545]/20 dark:border-[#C59B27]/25 hover:border-[#C59B27] hover:bg-[#0B2545]/[0.03] dark:hover:bg-[#133E7C]/30 hover:text-[#0B2545] dark:hover:text-[#E5B842]'
@@ -1225,14 +1170,14 @@ export default function App() {
           </div>
 
           {/* Editor Tab Body */}
-          <div className="p-3.5 sm:p-5 space-y-5 text-xs">
-            {/* TAB 1: PARTICULARS, SCOPE & LINE ITEMS */}
+          <div className="p-3.5 sm:p-5 space-y-4 text-xs">
+            {/* TAB 1: FEES & SCOPE */}
             {activeTab === 'items' && (
               <div className="space-y-4">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <label className="block font-semibold text-[#0B2545] dark:text-slate-200">
-                      Corporate Name / Proposed Company Name
+                    <label className="font-semibold text-[#0B2545] dark:text-slate-200">
+                      Client / Corporation Name
                     </label>
                     <button
                       type="button"
@@ -1240,7 +1185,7 @@ export default function App() {
                       className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-[#0B2545] dark:text-[#E5B842] bg-[#C59B27]/20 hover:bg-[#C59B27]/35 border border-[#C59B27]/60 rounded-lg transition-colors whitespace-nowrap"
                     >
                       <Plus className="w-3 h-3" />
-                      <span>New Corporation Client</span>
+                      <span>New Corporation</span>
                     </button>
                   </div>
                   <textarea
@@ -1252,14 +1197,14 @@ export default function App() {
                         client: { ...doc.client, companyName: e.target.value },
                       })
                     }
-                    placeholder="Enter Corporate Name or Proposed Company Name (e.g., APEX VENTURES OPC / INC.)..."
+                    placeholder="Enter Corporate Name or Proposed Company Name..."
                     className={textareaBaseClass}
                   />
                 </div>
 
                 <div>
                   <label className="block font-semibold text-[#0B2545] dark:text-slate-200 mb-1.5">
-                    SEC Transaction Title / Subject
+                    SEC Service / Transaction Title
                   </label>
                   <textarea
                     rows={3}
@@ -1269,206 +1214,113 @@ export default function App() {
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="block font-semibold text-[#0B2545] dark:text-slate-200 mb-1.5">
-                      SEC Portal / Division Track
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={doc.secPortalSystem}
-                      onChange={(e) => setDoc({ ...doc, secPortalSystem: e.target.value })}
-                      className={textareaBaseClass}
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-[#0B2545] dark:text-slate-200 mb-1.5">
-                      Estimated Processing Timeline
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={doc.processingTimeline}
-                      onChange={(e) => setDoc({ ...doc, processingTimeline: e.target.value })}
-                      className={textareaBaseClass}
-                    />
-                  </div>
-                </div>
-
                 <div>
                   <label className="block font-semibold text-[#0B2545] dark:text-slate-200 mb-1.5">
-                    Scope of Corporate Secretarial Assistance
+                    Scope of Service Summary
                   </label>
                   <textarea
-                    rows={4}
+                    rows={3}
                     value={doc.scopeSummary}
                     onChange={(e) => setDoc({ ...doc, scopeSummary: e.target.value })}
-                    className={`${textareaBaseClass} min-h-[96px]`}
+                    className={textareaBaseClass}
                   />
                 </div>
 
                 {/* Line Items List */}
-                <div className="pt-4 border-t border-[#0B2545]/15 dark:border-[#C59B27]/20">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3.5">
+                <div className="pt-3 border-t border-[#0B2545]/15 dark:border-[#C59B27]/20">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span className="font-bold text-[#0B2545] dark:text-[#E5B842]">
-                      Itemized Fee Breakdown ({doc.lineItems.length} items)
+                      Fee Breakdown ({doc.lineItems.length})
                     </span>
-                    <div className="grid grid-cols-3 sm:flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => handleAddLineItem('professional_fee')}
-                        className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] rounded-lg hover:bg-[#133E7C] dark:hover:bg-[#E5B842] transition-colors whitespace-nowrap"
+                        className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] rounded-lg hover:bg-[#133E7C] dark:hover:bg-[#E5B842] transition-colors"
                       >
-                        <Plus className="w-3 h-3 shrink-0" />
-                        <span>Assistance</span>
+                        <Plus className="w-3 h-3" />
+                        <span>Our Fee</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleAddLineItem('sec_statutory_fee')}
-                        className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-[11px] font-medium border border-[#0B2545]/20 dark:border-[#C59B27]/30 bg-white dark:bg-[#0F243C] hover:border-[#C59B27] text-[#0B2545] dark:text-slate-100 rounded-lg transition-colors whitespace-nowrap"
+                        className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border border-[#0B2545]/20 dark:border-[#C59B27]/30 bg-white dark:bg-[#0F243C] hover:border-[#C59B27] text-[#0B2545] dark:text-slate-100 rounded-lg transition-colors"
                       >
-                        <Plus className="w-3 h-3 text-[#C59B27] shrink-0" />
+                        <Plus className="w-3 h-3 text-[#C59B27]" />
                         <span>SEC Fee</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleAddLineItem('out_of_pocket')}
-                        className="min-h-[38px] sm:min-h-[32px] inline-flex items-center justify-center gap-1 px-2.5 py-1.5 text-[11px] font-medium border border-[#0B2545]/20 dark:border-[#C59B27]/30 bg-white dark:bg-[#0F243C] hover:border-[#C59B27] text-[#0B2545] dark:text-slate-100 rounded-lg transition-colors whitespace-nowrap"
+                        className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium border border-[#0B2545]/20 dark:border-[#C59B27]/30 bg-white dark:bg-[#0F243C] hover:border-[#C59B27] text-[#0B2545] dark:text-slate-100 rounded-lg transition-colors"
                       >
-                        <Plus className="w-3 h-3 text-[#C59B27] shrink-0" />
-                        <span>Out-of-Pocket</span>
+                        <Plus className="w-3 h-3 text-[#C59B27]" />
+                        <span>Other</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="space-y-4">
+                  <div className="space-y-3">
                     {doc.lineItems.map((item, idx) => (
                       <div
                         key={item.id}
-                        className="p-3.5 sm:p-4 border border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.02] dark:bg-[#071526] rounded-2xl space-y-3.5"
+                        className="p-3.5 border border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.02] dark:bg-[#071526] rounded-xl space-y-2.5"
                       >
-                        {/* Card Top Header: Optimized for iPhone Portrait so Category Select gets full width */}
-                        <div className="space-y-2 sm:space-y-0 sm:flex sm:items-center sm:justify-between gap-2">
-                          <div className="flex items-center justify-between">
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0B2545] text-[#E5B842] font-mono text-[11px] font-bold">
-                              Item #{String(idx + 1).padStart(2, '0')}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveLineItem(item.id)}
-                              className="sm:hidden min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                              title="Remove line item"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-
-                          <div className="flex items-center gap-2 flex-1 sm:max-w-[300px] justify-end">
-                            <select
-                              value={item.category}
-                              onChange={(e) =>
-                                handleUpdateLineItem(item.id, {
-                                  category: e.target.value as LineItemCategory,
-                                })
-                              }
-                              className="w-full min-h-[40px] sm:min-h-[34px] px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-white/10 text-slate-800 dark:text-slate-200 rounded-xl focus:outline-none focus:border-slate-900 dark:focus:border-slate-300"
-                            >
-                              <option value="professional_fee">
-                                Professional / SEC Assistance Fee
-                              </option>
-                              <option value="sec_statutory_fee">
-                                SEC Statutory Filing Fee / LRF
-                              </option>
-                              <option value="bir_tax_dst">
-                                BIR Documentary Stamp Tax (DST)
-                              </option>
-                              <option value="out_of_pocket">
-                                Out-of-Pocket / Notarial / Publication
-                              </option>
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveLineItem(item.id)}
-                              className="hidden sm:flex min-h-[36px] min-w-[36px] items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors shrink-0"
-                              title="Remove line item"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                            Particulars / Line Item Description
-                          </label>
-                          <textarea
-                            rows={3}
-                            value={item.description}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#0B2545] text-[#E5B842] font-mono text-[11px] font-bold shrink-0">
+                            #{idx + 1}
+                          </span>
+                          <select
+                            value={item.category}
                             onChange={(e) =>
-                              handleUpdateLineItem(item.id, { description: e.target.value })
+                              handleUpdateLineItem(item.id, {
+                                category: e.target.value as LineItemCategory,
+                              })
                             }
-                            placeholder="Line item title and description"
-                            className={`${textareaBaseClass} font-medium`}
-                          />
+                            className="flex-1 min-h-[34px] px-2.5 py-1 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-white/10 text-slate-800 dark:text-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
+                          >
+                            <option value="professional_fee">Our Service / Assistance Fee</option>
+                            <option value="sec_statutory_fee">SEC Filing Fee / LRF</option>
+                            <option value="bir_tax_dst">BIR Documentary Stamp Tax</option>
+                            <option value="out_of_pocket">Out-of-Pocket / Notarial</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLineItem(item.id)}
+                            className="min-h-[34px] min-w-[34px] flex items-center justify-center text-slate-400 hover:text-rose-600 transition-colors shrink-0"
+                            title="Remove fee item"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
 
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
-                            Statutory Computation Basis / Sub-details (Optional)
+                        <textarea
+                          rows={3}
+                          value={item.description}
+                          onChange={(e) =>
+                            handleUpdateLineItem(item.id, { description: e.target.value })
+                          }
+                          placeholder="Fee description..."
+                          className={`${textareaBaseClass} font-medium`}
+                        />
+
+                        <div className="flex items-center justify-between gap-3">
+                          <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                            Amount (PHP)
                           </label>
-                          <textarea
-                            rows={3}
-                            value={item.subtext || ''}
+                          <input
+                            type="number"
+                            min={0}
+                            step={100}
+                            value={item.unitPrice}
                             onChange={(e) =>
-                              handleUpdateLineItem(item.id, { subtext: e.target.value })
+                              handleUpdateLineItem(item.id, {
+                                quantity: 1,
+                                unitPrice: Math.max(0, Number(e.target.value)),
+                              })
                             }
-                            placeholder="Statutory basis or sub-details (optional)"
-                            className={`${textareaBaseClass} text-slate-600 dark:text-slate-300`}
+                            className="w-44 min-h-[38px] px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-white/10 font-mono font-bold text-right text-slate-900 dark:text-slate-100 rounded-xl tabular-nums focus:outline-none focus:border-slate-900"
                           />
-                        </div>
-
-                        {/* iPhone Portrait-Friendly Pricing Row: 2 columns for Qty & Unit Price, plus clear Subtotal bar */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1 items-end">
-                          <div>
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                              Quantity
-                            </label>
-                            <input
-                              type="number"
-                              min={1}
-                              value={item.quantity}
-                              onChange={(e) =>
-                                handleUpdateLineItem(item.id, {
-                                  quantity: Math.max(1, Number(e.target.value)),
-                                })
-                              }
-                              className="w-full min-h-[42px] sm:min-h-[38px] px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-white/10 font-mono text-slate-900 dark:text-slate-100 rounded-xl tabular-nums focus:outline-none focus:border-slate-900 dark:focus:border-slate-300"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-                              Unit Price (PHP)
-                            </label>
-                            <input
-                              type="number"
-                              min={0}
-                              step={100}
-                              value={item.unitPrice}
-                              onChange={(e) =>
-                                handleUpdateLineItem(item.id, {
-                                  unitPrice: Math.max(0, Number(e.target.value)),
-                                })
-                              }
-                              className="w-full min-h-[42px] sm:min-h-[38px] px-3 py-1.5 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-white/10 font-mono text-slate-900 dark:text-slate-100 rounded-xl tabular-nums focus:outline-none focus:border-slate-900 dark:focus:border-slate-300"
-                            />
-                          </div>
-                          <div className="col-span-2 sm:col-span-1 flex sm:block items-center justify-between px-3 py-2 sm:p-0 sm:pb-1.5 bg-white/80 dark:bg-slate-900/60 sm:bg-transparent dark:sm:bg-transparent border border-slate-200/60 dark:border-white/[0.06] sm:border-0 rounded-xl text-right">
-                            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                              Line Subtotal
-                            </span>
-                            <div className="font-mono text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums sm:mt-0.5">
-                              {formatPHP(item.quantity * item.unitPrice)}
-                            </div>
-                          </div>
                         </div>
                       </div>
                     ))}
@@ -1477,24 +1329,137 @@ export default function App() {
               </div>
             )}
 
-            {/* TAB 2: CLIENT CORPORATION & DOCUMENT METADATA */}
+            {/* TAB 2: CLIENT & DATES */}
             {activeTab === 'client' && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-                  <div className="sm:col-span-3">
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Document Ref. No.
+              <div className="space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#0B2545] dark:text-[#E5B842]">
+                    Client Corporation Details
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleStartNewCorporation('keep_template', 'client')}
+                    className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border border-[#C59B27] bg-[#C59B27]/15 text-[#0B2545] dark:text-[#E5B842] rounded-lg hover:bg-[#C59B27] hover:text-[#07182E] transition-colors"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Clear for New Corp</span>
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Corporate Name / Proposed Company Name
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={doc.client.companyName}
+                    onChange={(e) =>
+                      setDoc({
+                        ...doc,
+                        client: { ...doc.client, companyName: e.target.value },
+                      })
+                    }
+                    placeholder="Enter Corporate Name..."
+                    className={textareaBaseClass}
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Company Address
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={doc.client.address}
+                    onChange={(e) =>
+                      setDoc({
+                        ...doc,
+                        client: { ...doc.client, address: e.target.value },
+                      })
+                    }
+                    placeholder="Principal Office Address..."
+                    className={textareaBaseClass}
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Contact Person (Attention To)
                     </label>
                     <textarea
                       rows={3}
-                      value={doc.referenceNo}
-                      onChange={(e) => setDoc({ ...doc, referenceNo: e.target.value })}
+                      value={doc.client.attentionTo}
+                      onChange={(e) =>
+                        setDoc({
+                          ...doc,
+                          client: { ...doc.client, attentionTo: e.target.value },
+                        })
+                      }
+                      placeholder="Representative Name"
+                      className={textareaBaseClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Position / Title
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={doc.client.designation}
+                      onChange={(e) =>
+                        setDoc({
+                          ...doc,
+                          client: { ...doc.client, designation: e.target.value },
+                        })
+                      }
+                      placeholder="e.g., President / Corporate Secretary"
+                      className={textareaBaseClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      SEC Registration No.
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={doc.client.secRegNo}
+                      onChange={(e) =>
+                        setDoc({
+                          ...doc,
+                          client: { ...doc.client, secRegNo: e.target.value },
+                        })
+                      }
+                      placeholder="CS201948219 or For Registration"
                       className={`${textareaBaseClass} font-mono`}
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Issue / Billing Date
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Company TIN
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={doc.client.tin}
+                      onChange={(e) =>
+                        setDoc({
+                          ...doc,
+                          client: { ...doc.client, tin: e.target.value },
+                        })
+                      }
+                      placeholder="000-000-000-000"
+                      className={`${textareaBaseClass} font-mono`}
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-200/70 dark:border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Date Issued
                     </label>
                     <input
                       type="date"
@@ -1503,8 +1468,8 @@ export default function App() {
                       className={`${inputBaseClass} font-mono`}
                     />
                   </div>
-                  <div className="sm:col-span-2">
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Valid Until / Due Date
                     </label>
                     <input
@@ -1516,173 +1481,31 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-slate-200/70 dark:border-white/[0.08] space-y-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-bold text-[#0B2545] dark:text-[#E5B842]">
-                      Client Corporation / Incorporator Details
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleStartNewCorporation('registration_template', 'client')}
-                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] rounded-lg hover:bg-[#133E7C] dark:hover:bg-[#E5B842] transition-colors whitespace-nowrap"
-                      >
-                        <Building2 className="w-3.5 h-3.5" />
-                        <span>+ New Corporation (Registration)</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleStartNewCorporation('keep_template', 'client')}
-                        className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border border-[#0B2545]/20 dark:border-[#C59B27]/35 bg-white dark:bg-[#0F243C] text-[#0B2545] dark:text-slate-100 rounded-lg hover:border-[#C59B27] transition-colors whitespace-nowrap"
-                        title="Clear client fields for a new corporation while keeping current fee items"
-                      >
-                        <RotateCcw className="w-3 h-3 text-[#C59B27]" />
-                        <span>Clear for New Corp</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Corporate Name / Proposed Company Name
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={doc.client.companyName}
-                      onChange={(e) =>
-                        setDoc({
-                          ...doc,
-                          client: { ...doc.client, companyName: e.target.value },
-                        })
-                      }
-                      placeholder="Enter Corporate Name or Proposed Company Name..."
-                      className={textareaBaseClass}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        SEC Registration No.
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={doc.client.secRegNo}
-                        onChange={(e) =>
-                          setDoc({
-                            ...doc,
-                            client: { ...doc.client, secRegNo: e.target.value },
-                          })
-                        }
-                        placeholder="e.g., CS201948219 or For Registration"
-                        className={`${textareaBaseClass} font-mono`}
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        Client Corporate TIN
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={doc.client.tin}
-                        onChange={(e) =>
-                          setDoc({
-                            ...doc,
-                            client: { ...doc.client, tin: e.target.value },
-                          })
-                        }
-                        placeholder="000-000-000-000"
-                        className={`${textareaBaseClass} font-mono`}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                      Principal Office Address
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={doc.client.address}
-                      onChange={(e) =>
-                        setDoc({
-                          ...doc,
-                          client: { ...doc.client, address: e.target.value },
-                        })
-                      }
-                      className={textareaBaseClass}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        Attention To (Authorized Representative)
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={doc.client.attentionTo}
-                        onChange={(e) =>
-                          setDoc({
-                            ...doc,
-                            client: { ...doc.client, attentionTo: e.target.value },
-                          })
-                        }
-                        className={textareaBaseClass}
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        Designation / Corporate Position
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={doc.client.designation}
-                        onChange={(e) =>
-                          setDoc({
-                            ...doc,
-                            client: { ...doc.client, designation: e.target.value },
-                          })
-                        }
-                        placeholder="e.g., Corporate Secretary / President"
-                        className={textareaBaseClass}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-slate-200/70 dark:border-white/[0.08] flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-slate-800 dark:text-slate-200">
-                      Studio Name, iPhone Icon & Firm Letterhead
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {provider.appBrandName} · {provider.firmName}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsProviderOpen(true)}
-                    className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold border border-slate-200/90 dark:border-white/10 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-100 rounded-xl transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <Settings className="w-3.5 h-3.5" />
-                    Studio Settings
-                  </button>
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Reference No.
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={doc.referenceNo}
+                    onChange={(e) => setDoc({ ...doc, referenceNo: e.target.value })}
+                    className={`${textareaBaseClass} font-mono`}
+                  />
                 </div>
               </div>
             )}
 
-            {/* TAB 3: SIMPLIFIED TRANCHE & RECEIPT */}
+            {/* TAB 3: SIMPLE TRANCHE & RECEIPT */}
             {activeTab === 'tax_receipt' && (
               <div className="space-y-4">
-                {/* 1. Mode of Payment / Payment Schedule Selector */}
-                <div className="p-4 border border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.02] dark:bg-[#071526] rounded-2xl space-y-3.5">
+                {/* Mode of Payment & Channel */}
+                <div className="space-y-3">
                   <div>
                     <label
                       htmlFor="payment-terms-preset-select"
-                      className="block font-bold text-[#0B2545] dark:text-[#E5B842] mb-1.5"
+                      className="block font-semibold text-[#0B2545] dark:text-[#E5B842] mb-1"
                     >
-                      1. Mode of Payment / Payment Terms
+                      Mode of Payment
                     </label>
                     <select
                       id="payment-terms-preset-select"
@@ -1734,11 +1557,10 @@ export default function App() {
                     </select>
                   </div>
 
-                  {/* When "Others" is selected for Payment Terms, show 3-line box to encode custom payment schedule */}
                   {doc.receiptDetails.paymentTermsPreset === 'other' && (
                     <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        Specify Custom Mode of Payment / Schedule
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Custom Mode of Payment / Schedule
                       </label>
                       <textarea
                         rows={3}
@@ -1752,19 +1574,18 @@ export default function App() {
                             },
                           })
                         }
-                        placeholder="e.g., 40% Downpayment upon signing, 40% upon SEC filing, and 20% upon release of SEC Certificate"
+                        placeholder="e.g., 40% Downpayment, 40% upon SEC filing, 20% upon release"
                         className={textareaBaseClass}
                       />
                     </div>
                   )}
 
-                  {/* Payment Channel (Bank Transfer, Check, GCash/Maya, Cash, or Others) */}
                   <div>
                     <label
                       htmlFor="payment-channel-select"
-                      className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                      className="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
                     >
-                      Payment Channel / Remittance Mode
+                      Payment Channel
                     </label>
                     <select
                       id="payment-channel-select"
@@ -1796,8 +1617,8 @@ export default function App() {
 
                   {doc.receiptDetails.paymentMethod === 'Others' && (
                     <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        Specify Other Payment Channel
+                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                        Custom Payment Channel
                       </label>
                       <textarea
                         rows={3}
@@ -1811,202 +1632,123 @@ export default function App() {
                             },
                           })
                         }
-                        placeholder="e.g., International Wire Transfer / Wise / PayPal / Split Check & Cash"
+                        placeholder="Specify payment channel..."
                         className={textareaBaseClass}
                       />
                     </div>
                   )}
                 </div>
 
-                {/* 2. Simple 3-Box Fee Encoder: Full Service Fee, Downpayment / Initial Payment, Remaining Balance */}
-                <div className="p-4 border border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.02] dark:bg-[#071526] rounded-2xl space-y-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-[#0B2545] dark:text-[#E5B842]">
-                      2. Service Fee, Downpayment & Balance
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {(totals.effectiveDownpayment > 0 || totals.isFullyPaid) && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveAllPayments('reset_to_zero')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 hover:bg-rose-600 hover:text-white rounded-lg transition-colors"
-                          title="Remove payment made and reset paid amount to ₱0.00"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          <span>Remove Payment (₱0.00)</span>
-                        </button>
-                      )}
-                      {totals.effectiveFullServiceFee !==
-                        totals.profFeeNetReceivable + totals.totalReimbursables && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const itemSum =
-                              totals.profFeeNetReceivable + totals.totalReimbursables;
-                            const preset = doc.receiptDetails.paymentTermsPreset || '50_50';
-                            const nextDown = doc.receiptDetails.isFullyPaid
-                              ? itemSum
-                              : computeDownpaymentForPreset(
-                                  preset,
-                                  itemSum,
-                                  totals.profFeeNetReceivable,
-                                  totals.totalReimbursables,
-                                  itemSum * 0.5
-                                );
-                            setDoc({
-                              ...doc,
-                              receiptDetails: {
-                                ...doc.receiptDetails,
-                                overrideAutoAmount: true,
-                                totalContractPrice: itemSum,
-                                amountReceived: nextDown,
-                              },
-                            });
-                          }}
-                          className="text-[11px] font-semibold text-[#0B2545] dark:text-[#E5B842] underline underline-offset-2"
-                        >
-                          Sync Itemized Total (
-                          {formatPHP(totals.profFeeNetReceivable + totals.totalReimbursables)})
-                        </button>
-                      )}
-                    </div>
+                {/* 3 Direct Boxes: Full Service Fee, Downpayment, Remaining Balance */}
+                <div className="pt-3 border-t border-[#0B2545]/15 dark:border-[#C59B27]/20 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Full Service Fee
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={100}
+                      value={totals.effectiveFullServiceFee}
+                      onChange={(e) => {
+                        const newFull = Math.max(0, Number(e.target.value));
+                        const preset = doc.receiptDetails.paymentTermsPreset || '50_50';
+                        const nextDown = doc.receiptDetails.isFullyPaid
+                          ? newFull
+                          : preset === 'other'
+                            ? Math.min(newFull, totals.effectiveDownpayment)
+                            : computeDownpaymentForPreset(
+                                preset,
+                                newFull,
+                                totals.profFeeNetReceivable,
+                                totals.totalReimbursables,
+                                newFull * 0.5
+                              );
+                        setDoc({
+                          ...doc,
+                          receiptDetails: {
+                            ...doc.receiptDetails,
+                            overrideAutoAmount: true,
+                            totalContractPrice: newFull,
+                            previousPayments: 0,
+                            amountReceived: nextDown,
+                          },
+                        });
+                      }}
+                      className={`${inputBaseClass} font-mono font-bold tabular-nums`}
+                    />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    {/* Box 1: Full Service Fee */}
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        Full Service Fee (PHP)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={100}
-                        value={totals.effectiveFullServiceFee}
-                        onChange={(e) => {
-                          const newFull = Math.max(0, Number(e.target.value));
-                          const preset = doc.receiptDetails.paymentTermsPreset || '50_50';
-                          const nextDown = doc.receiptDetails.isFullyPaid
-                            ? newFull
-                            : preset === 'other'
-                              ? Math.min(newFull, totals.effectiveDownpayment)
-                              : computeDownpaymentForPreset(
-                                  preset,
-                                  newFull,
-                                  totals.profFeeNetReceivable,
-                                  totals.totalReimbursables,
-                                  newFull * 0.5
-                                );
-                          setDoc({
-                            ...doc,
-                            receiptDetails: {
-                              ...doc.receiptDetails,
-                              overrideAutoAmount: true,
-                              totalContractPrice: newFull,
-                              previousPayments: 0,
-                              amountReceived: nextDown,
-                            },
-                          });
-                        }}
-                        className={`${inputBaseClass} font-mono font-bold tabular-nums`}
-                      />
-                    </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Downpayment / Paid
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={100}
+                      value={totals.effectiveDownpayment}
+                      onChange={(e) => {
+                        const newDown = Math.min(
+                          totals.effectiveFullServiceFee,
+                          Math.max(0, Number(e.target.value))
+                        );
+                        const isNowFull =
+                          newDown >= totals.effectiveFullServiceFee &&
+                          totals.effectiveFullServiceFee > 0;
+                        setDoc({
+                          ...doc,
+                          receiptDetails: {
+                            ...doc.receiptDetails,
+                            overrideAutoAmount: true,
+                            isFullyPaid: isNowFull,
+                            totalContractPrice: totals.effectiveFullServiceFee,
+                            previousPayments: 0,
+                            amountReceived: newDown,
+                          },
+                        });
+                      }}
+                      className={`${inputBaseClass} font-mono font-bold tabular-nums`}
+                    />
+                  </div>
 
-                    {/* Box 2: Downpayment / Initial Payment */}
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        Downpayment / Initial (PHP)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={100}
-                        value={totals.effectiveDownpayment}
-                        onChange={(e) => {
-                          const newDown = Math.min(
-                            totals.effectiveFullServiceFee,
-                            Math.max(0, Number(e.target.value))
-                          );
-                          const isNowFull =
-                            newDown >= totals.effectiveFullServiceFee &&
-                            totals.effectiveFullServiceFee > 0;
-                          setDoc({
-                            ...doc,
-                            receiptDetails: {
-                              ...doc.receiptDetails,
-                              overrideAutoAmount: true,
-                              isFullyPaid: isNowFull,
-                              totalContractPrice: totals.effectiveFullServiceFee,
-                              previousPayments: 0,
-                              amountReceived: newDown,
-                            },
-                          });
-                        }}
-                        className={`${inputBaseClass} font-mono font-bold tabular-nums`}
-                      />
-                    </div>
-
-                    {/* Box 3: Remaining Balance */}
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                        Remaining Balance (PHP)
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={100}
-                        value={totals.effectiveRemainingBalance}
-                        onChange={(e) => {
-                          const newRem = Math.min(
-                            totals.effectiveFullServiceFee,
-                            Math.max(0, Number(e.target.value))
-                          );
-                          const computedDown = Math.max(
-                            0,
-                            Math.round((totals.effectiveFullServiceFee - newRem) * 100) / 100
-                          );
-                          setDoc({
-                            ...doc,
-                            receiptDetails: {
-                              ...doc.receiptDetails,
-                              overrideAutoAmount: true,
-                              isFullyPaid: newRem === 0,
-                              totalContractPrice: totals.effectiveFullServiceFee,
-                              previousPayments: 0,
-                              amountReceived: computedDown,
-                            },
-                          });
-                        }}
-                        className={`${inputBaseClass} font-mono font-bold tabular-nums`}
-                      />
-                    </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Remaining Balance
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={100}
+                      value={totals.effectiveRemainingBalance}
+                      onChange={(e) => {
+                        const newRem = Math.min(
+                          totals.effectiveFullServiceFee,
+                          Math.max(0, Number(e.target.value))
+                        );
+                        const computedDown = Math.max(
+                          0,
+                          Math.round((totals.effectiveFullServiceFee - newRem) * 100) / 100
+                        );
+                        setDoc({
+                          ...doc,
+                          receiptDetails: {
+                            ...doc.receiptDetails,
+                            overrideAutoAmount: true,
+                            isFullyPaid: newRem === 0,
+                            totalContractPrice: totals.effectiveFullServiceFee,
+                            previousPayments: 0,
+                            amountReceived: computedDown,
+                          },
+                        });
+                      }}
+                      className={`${inputBaseClass} font-mono font-bold tabular-nums`}
+                    />
                   </div>
                 </div>
 
-                {/* 3. Option to Mark as Fully Paid Once Settled, Remove Wrongfully Selected Payment + Generate Acknowledgement Receipt */}
-                <div className="p-4 border border-[#0B2545]/20 dark:border-[#C59B27]/30 bg-white dark:bg-[#081526] rounded-2xl space-y-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold text-[#0B2545] dark:text-[#E5B842]">
-                      3. Settlement Status & Acknowledgement Receipt
-                    </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-md font-mono text-[10px] font-bold uppercase ${
-                        totals.isFullyPaid
-                          ? 'bg-emerald-700 text-white'
-                          : totals.effectiveDownpayment === 0
-                            ? 'bg-rose-700 text-white'
-                            : 'bg-[#0B2545] text-[#E5B842] border border-[#C59B27]/50'
-                      }`}
-                    >
-                      {totals.isFullyPaid
-                        ? 'FULLY PAID / SETTLED (₱0 BALANCE)'
-                        : totals.effectiveDownpayment === 0
-                          ? `NO PAYMENT MADE (BALANCE: ${formatPHP(totals.effectiveRemainingBalance)})`
-                          : `BALANCE: ${formatPHP(totals.effectiveRemainingBalance)}`}
-                    </span>
-                  </div>
-
-                  {/* Three-button toggle: Downpayment / Partial vs. Fully Paid Once Settled vs. Remove Payment Made */}
+                {/* Simple Payment Status Buttons: Downpayment | Fully Paid | Remove Payment */}
+                <div className="pt-3 border-t border-[#0B2545]/15 dark:border-[#C59B27]/20 space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <button
                       type="button"
@@ -2038,22 +1780,15 @@ export default function App() {
                             paymentPurpose: `Downpayment / Initial Payment for ${doc.transactionTitle}`,
                           },
                         });
-                        showNotice('Set to Downpayment / With Balance');
+                        showNotice('Set to Downpayment');
                       }}
-                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 transition-all ${
+                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                         !totals.isFullyPaid && totals.effectiveDownpayment > 0
-                          ? 'bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border-[#C59B27] shadow-xs'
+                          ? 'bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border-[#C59B27]'
                           : 'bg-slate-50 dark:bg-[#0B192C] text-slate-700 dark:text-slate-300 border-[#0B2545]/20 dark:border-[#C59B27]/25'
                       }`}
                     >
-                      <span className="truncate">Downpayment</span>
-                      <span className="font-mono font-bold tabular-nums shrink-0">
-                        {formatPHP(
-                          !totals.isFullyPaid && totals.effectiveDownpayment > 0
-                            ? totals.effectiveDownpayment
-                            : Math.round(totals.effectiveFullServiceFee * 0.5 * 100) / 100
-                        )}
-                      </span>
+                      <span>Downpayment</span>
                     </button>
 
                     <button
@@ -2071,174 +1806,115 @@ export default function App() {
                             paymentPurpose: `Full Settlement (100% Paid) for ${doc.transactionTitle}`,
                           },
                         });
-                        showNotice('Marked as Fully Paid / Settled');
+                        showNotice('Marked as Fully Paid');
                       }}
-                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 transition-all ${
+                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                         totals.isFullyPaid
-                          ? 'bg-emerald-700 text-white border-emerald-500 shadow-xs ring-2 ring-emerald-500/30'
+                          ? 'bg-emerald-700 text-white border-emerald-500'
                           : 'bg-slate-50 dark:bg-[#0B192C] text-slate-700 dark:text-slate-300 border-[#0B2545]/20 dark:border-[#C59B27]/25 hover:border-emerald-600'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <Check className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Fully Paid</span>
-                      </span>
-                      <span className="font-mono font-bold tabular-nums shrink-0">
-                        {formatPHP(totals.effectiveFullServiceFee)}
-                      </span>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Fully Paid</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleRemoveAllPayments('reset_to_zero')}
-                      className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between gap-1.5 transition-all ${
+                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                         !totals.isFullyPaid && totals.effectiveDownpayment === 0
-                          ? 'bg-rose-700 text-white border-rose-500 shadow-xs ring-2 ring-rose-500/30'
+                          ? 'bg-rose-700 text-white border-rose-500'
                           : 'bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-600 hover:text-white'
                       }`}
                       title="Remove payment made once wrongfully selected"
                     >
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">Remove Payment</span>
-                      </span>
-                      <span className="font-mono font-bold tabular-nums shrink-0">₱0.00</span>
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Remove Payment</span>
                     </button>
                   </div>
 
-                  {/* Quick Undo / Remove Wrongfully Selected Payment Action Bar */}
-                  {(totals.isFullyPaid ||
-                    totals.effectiveDownpayment > 0 ||
-                    doc.docType === 'receipt' ||
-                    (doc.paymentHistory && doc.paymentHistory.length > 0)) && (
-                    <div className="p-3 bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200/90 dark:border-rose-800/50 rounded-xl space-y-2.5">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-rose-900 dark:text-rose-200">
-                          Wrongfully selected a payment? Undo or remove it below:
-                        </span>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {totals.isFullyPaid && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleRemoveAllPayments('revert_full_to_downpayment')
-                              }
-                              className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-[#0B2545] dark:text-[#E5B842] bg-white dark:bg-[#0B192C] border border-[#0B2545]/25 dark:border-[#C59B27]/40 hover:border-[#C59B27] rounded-lg transition-colors"
-                            >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>Undo Full Payment (Revert to Downpayment)</span>
-                            </button>
-                          )}
+                  {/* Individual Recorded Payments List (if any exist) */}
+                  {doc.paymentHistory && doc.paymentHistory.length > 0 && (
+                    <div className="divide-y divide-slate-200/70 dark:divide-white/10 border border-slate-200 dark:border-white/10 rounded-xl bg-slate-50/60 dark:bg-[#081526] overflow-hidden">
+                      {doc.paymentHistory.map((item) => (
+                        <div
+                          key={item.id}
+                          className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <span className="font-mono font-semibold text-[#0B2545] dark:text-[#E5B842] truncate">
+                            {item.receiptNo} · {formatPHP(item.amountPaid)}
+                          </span>
                           <button
                             type="button"
-                            onClick={() => handleRemoveAllPayments('reset_to_zero')}
-                            className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-2xs transition-colors"
+                            onClick={() => handleRemovePaymentRecord(item.id)}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-900/40 hover:bg-rose-600 hover:text-white rounded-md transition-colors shrink-0"
                           >
                             <Trash2 className="w-3 h-3" />
-                            <span>Remove Payment Made (Reset to ₱0.00)</span>
+                            <span>Remove</span>
                           </button>
                         </div>
-                      </div>
-
-                      {/* List of Individual Recorded Payments Made (with individual Remove buttons) */}
-                      {doc.paymentHistory && doc.paymentHistory.length > 0 && (
-                        <div className="divide-y divide-rose-200/60 dark:divide-rose-800/40 border border-rose-200/80 dark:border-rose-800/50 rounded-xl bg-white dark:bg-[#081526] overflow-hidden">
-                          {doc.paymentHistory.map((item) => (
-                            <div
-                              key={item.id}
-                              className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
-                            >
-                              <div className="min-w-0">
-                                <div className="font-mono font-bold text-[#0B2545] dark:text-[#E5B842]">
-                                  {item.receiptNo} · {item.paymentDate}
-                                </div>
-                                <div className="text-slate-600 dark:text-slate-400 truncate">
-                                  {item.paymentPurpose}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-2 shrink-0">
-                                <span className="font-mono font-bold text-slate-900 dark:text-white tabular-nums">
-                                  {formatPHP(item.amountPaid)}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemovePaymentRecord(item.id)}
-                                  className="min-h-[30px] inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-900/40 hover:bg-rose-600 hover:text-white rounded-lg transition-colors"
-                                  title="Remove this recorded payment"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                  <span>Remove</span>
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      ))}
                     </div>
                   )}
 
-                  {/* Quick Generate Acknowledgement Receipt Button */}
-                  <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const today = new Date().toISOString().slice(0, 10);
-                        const seq = Math.floor(1000 + Math.random() * 9000);
-                        const arRef = doc.referenceNo.startsWith('SEC-AR-')
-                          ? doc.referenceNo
-                          : `SEC-AR-${today.slice(0, 4)}-${seq}`;
-                        const preset = SEC_TRANSACTION_PRESETS[doc.secCategory];
-                        const receiptDoc: SECDocument = {
-                          ...doc,
-                          docType: 'receipt',
-                          referenceNo: arRef,
-                          issueDate: today,
-                          notesAndTerms:
-                            preset && preset.defaultNotes.receipt
-                              ? [...preset.defaultNotes.receipt]
-                              : doc.notesAndTerms,
-                          receiptDetails: {
-                            ...doc.receiptDetails,
-                            overrideAutoAmount: true,
-                            paymentDate: today,
-                            totalContractPrice: totals.effectiveFullServiceFee,
-                            amountReceived: totals.effectiveDownpayment,
-                            paymentPurpose: totals.isFullyPaid
-                              ? `Full Payment (100% Settled) for ${doc.transactionTitle}`
-                              : `Downpayment / Initial Payment for ${doc.transactionTitle}`,
-                          },
-                          updatedAt: new Date().toISOString(),
-                        };
-                        setDoc(receiptDoc);
-                        setSavedDocs((prev) => {
-                          const exists = prev.some((d) => d.id === receiptDoc.id);
-                          return exists
-                            ? prev.map((d) => (d.id === receiptDoc.id ? receiptDoc : d))
-                            : [receiptDoc, ...prev];
-                        });
-                        showNotice(`Generated Acknowledgement Receipt ${arRef}`);
-                      }}
-                      className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-[#07182E] bg-[#C59B27] hover:bg-[#E5B842] rounded-xl shadow-xs transition-colors"
-                    >
-                      <FileCheck2 className="w-4 h-4" />
-                      <span>
-                        {totals.isFullyPaid
-                          ? `Generate Full Payment Receipt (${formatPHP(totals.effectiveFullServiceFee)})`
-                          : `Generate Downpayment Receipt (${formatPHP(totals.effectiveDownpayment)})`}
-                      </span>
-                    </button>
-                  </div>
+                  {/* Generate Acknowledgement Receipt Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const today = new Date().toISOString().slice(0, 10);
+                      const seq = Math.floor(1000 + Math.random() * 9000);
+                      const arRef = doc.referenceNo.startsWith('SEC-AR-')
+                        ? doc.referenceNo
+                        : `SEC-AR-${today.slice(0, 4)}-${seq}`;
+                      const preset = SEC_TRANSACTION_PRESETS[doc.secCategory];
+                      const receiptDoc: SECDocument = {
+                        ...doc,
+                        docType: 'receipt',
+                        referenceNo: arRef,
+                        issueDate: today,
+                        notesAndTerms:
+                          preset && preset.defaultNotes.receipt
+                            ? [...preset.defaultNotes.receipt]
+                            : doc.notesAndTerms,
+                        receiptDetails: {
+                          ...doc.receiptDetails,
+                          overrideAutoAmount: true,
+                          paymentDate: today,
+                          totalContractPrice: totals.effectiveFullServiceFee,
+                          amountReceived: totals.effectiveDownpayment,
+                          paymentPurpose: totals.isFullyPaid
+                            ? `Full Payment (100% Settled) for ${doc.transactionTitle}`
+                            : `Downpayment / Initial Payment for ${doc.transactionTitle}`,
+                        },
+                        updatedAt: new Date().toISOString(),
+                      };
+                      setDoc(receiptDoc);
+                      setSavedDocs((prev) => {
+                        const exists = prev.some((d) => d.id === receiptDoc.id);
+                        return exists
+                          ? prev.map((d) => (d.id === receiptDoc.id ? receiptDoc : d))
+                          : [receiptDoc, ...prev];
+                      });
+                      showNotice(`Generated Acknowledgement Receipt ${arRef}`);
+                    }}
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-[#07182E] bg-[#C59B27] hover:bg-[#E5B842] rounded-xl shadow-xs transition-colors"
+                  >
+                    <FileCheck2 className="w-4 h-4" />
+                    <span>
+                      Generate Acknowledgement Receipt ({formatPHP(totals.effectiveDownpayment)})
+                    </span>
+                  </button>
                 </div>
               </div>
             )}
 
             {/* TAB 4: REQUIREMENTS CHECKLIST & NOTES */}
             {activeTab === 'checklist' && (
-              <div className="space-y-6">
+              <div className="space-y-5">
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
                     <span className="font-bold text-[#0B2545] dark:text-[#E5B842]">
-                      SEC Documentary Requirements Checklist ({doc.requirementsChecklist.length})
+                      Documentary Requirements ({doc.requirementsChecklist.length})
                     </span>
                     <button
                       type="button"
@@ -2251,38 +1927,15 @@ export default function App() {
                           ],
                         })
                       }
-                      className="min-h-[38px] sm:min-h-[32px] inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] rounded-lg hover:bg-[#133E7C] dark:hover:bg-[#E5B842] transition-colors whitespace-nowrap shrink-0"
+                      className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] rounded-lg hover:bg-[#133E7C] transition-colors"
                     >
-                      <Plus className="w-3.5 h-3.5" /> Add Requirement
+                      <Plus className="w-3.5 h-3.5" /> Add
                     </button>
                   </div>
 
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {doc.requirementsChecklist.map((req, idx) => (
-                      <div
-                        key={idx}
-                        className="p-3.5 sm:p-4 border border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.02] dark:bg-[#071526] rounded-2xl space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0B2545] text-[#E5B842] font-mono text-[11px] font-bold">
-                            Requirement #{String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setDoc({
-                                ...doc,
-                                requirementsChecklist: doc.requirementsChecklist.filter(
-                                  (_, i) => i !== idx
-                                ),
-                              })
-                            }
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                            title="Remove requirement"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                      <div key={idx} className="flex items-start gap-2">
                         <textarea
                           rows={3}
                           value={req}
@@ -2291,18 +1944,32 @@ export default function App() {
                             updated[idx] = e.target.value;
                             setDoc({ ...doc, requirementsChecklist: updated });
                           }}
-                          placeholder="Enter documentary requirement..."
                           className={textareaBaseClass}
                         />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDoc({
+                              ...doc,
+                              requirementsChecklist: doc.requirementsChecklist.filter(
+                                (_, i) => i !== idx
+                              ),
+                            })
+                          }
+                          className="min-h-[36px] min-w-[36px] mt-1 flex items-center justify-center text-slate-400 hover:text-rose-600 transition-colors shrink-0"
+                          title="Remove requirement"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     ))}
                   </div>
                 </div>
 
-                <div className="pt-5 border-t border-[#0B2545]/15 dark:border-[#C59B27]/20">
-                  <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="pt-4 border-t border-[#0B2545]/15 dark:border-[#C59B27]/20">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
                     <span className="font-bold text-[#0B2545] dark:text-[#E5B842]">
-                      Engagement Terms, Tax Remarks & Footnotes ({doc.notesAndTerms.length})
+                      Notes & Terms ({doc.notesAndTerms.length})
                     </span>
                     <button
                       type="button"
@@ -2315,22 +1982,30 @@ export default function App() {
                           ],
                         })
                       }
-                      className="min-h-[38px] sm:min-h-[32px] inline-flex items-center gap-1 px-3 py-1.5 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] rounded-lg hover:bg-[#133E7C] dark:hover:bg-[#E5B842] transition-colors whitespace-nowrap shrink-0"
+                      className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] rounded-lg hover:bg-[#133E7C] transition-colors"
                     >
-                      <Plus className="w-3.5 h-3.5" /> Add Note
+                      <Plus className="w-3.5 h-3.5" /> Add
                     </button>
                   </div>
 
-                  <div className="space-y-3">
-                    {doc.notesAndTerms.map((note, idx) => (
-                      <div
-                        key={idx}
-                        className="p-3.5 sm:p-4 border border-[#0B2545]/15 dark:border-[#C59B27]/25 bg-[#0B2545]/[0.02] dark:bg-[#071526] rounded-2xl space-y-2.5"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#0B2545] text-[#E5B842] font-mono text-[11px] font-bold">
-                            Note #{String(idx + 1).padStart(2, '0')}
-                          </span>
+                  {doc.notesAndTerms.length === 0 ? (
+                    <div className="p-3 border border-dashed border-[#0B2545]/20 dark:border-[#C59B27]/25 rounded-xl text-[11px] text-slate-500 dark:text-slate-400">
+                      No notes or terms by default. Tap <strong>+ Add</strong> to add a note.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {doc.notesAndTerms.map((note, idx) => (
+                        <div key={idx} className="flex items-start gap-2">
+                          <textarea
+                            rows={3}
+                            value={note}
+                            onChange={(e) => {
+                              const updated = [...doc.notesAndTerms];
+                              updated[idx] = e.target.value;
+                              setDoc({ ...doc, notesAndTerms: updated });
+                            }}
+                            className={textareaBaseClass}
+                          />
                           <button
                             type="button"
                             onClick={() =>
@@ -2339,31 +2014,20 @@ export default function App() {
                                 notesAndTerms: doc.notesAndTerms.filter((_, i) => i !== idx),
                               })
                             }
-                            className="min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+                            className="min-h-[36px] min-w-[36px] mt-1 flex items-center justify-center text-slate-400 hover:text-rose-600 transition-colors shrink-0"
                             title="Remove note"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
-                        <textarea
-                          rows={3}
-                          value={note}
-                          onChange={(e) => {
-                            const updated = [...doc.notesAndTerms];
-                            updated[idx] = e.target.value;
-                            setDoc({ ...doc, notesAndTerms: updated });
-                          }}
-                          placeholder="Enter engagement term or statutory note..."
-                          className={textareaBaseClass}
-                        />
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* TAB 5: SAVED DOCUMENT LEDGER */}
+            {/* TAB 5: SAVED CORPORATIONS */}
             {activeTab === 'saved' && (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row gap-2.5">
@@ -2373,7 +2037,7 @@ export default function App() {
                       type="text"
                       value={ledgerSearch}
                       onChange={(e) => setLedgerSearch(e.target.value)}
-                      placeholder="Search client, ref no., or SEC service..."
+                      placeholder="Search corporation, ref no., or SEC service..."
                       className={`${inputBaseClass} pl-9`}
                     />
                   </div>
@@ -2385,7 +2049,6 @@ export default function App() {
                     <option value="all">All Types</option>
                     <option value="quotation">Quotations</option>
                     <option value="billing">Billing Statements</option>
-                    <option value="invoice">Service Invoices</option>
                     <option value="receipt">Acknowledgement Receipts</option>
                   </select>
                 </div>
@@ -2396,13 +2059,13 @@ export default function App() {
                     <div className="space-y-1">
                       <div className="font-semibold text-[#0B2545] dark:text-[#E5B842]">
                         {savedDocs.length === 0
-                          ? 'Your Saved Ledger is Empty'
-                          : 'No Matching SEC Documents'}
+                          ? 'No Saved Corporations Yet'
+                          : 'No Matching Corporations'}
                       </div>
                       <p className="text-slate-500 dark:text-slate-400">
                         {savedDocs.length === 0
-                          ? 'No pre-loaded documents. Save your current Quotation, Billing, Invoice, or Receipt to store it here.'
-                          : 'Clear the search or type filter above to view your saved records.'}
+                          ? 'Save your current Quotation, Billing Statement, or Acknowledgement Receipt to store it here.'
+                          : 'Clear the search or type filter above to view your saved corporations.'}
                       </p>
                     </div>
                     {savedDocs.length === 0 && (
@@ -2412,7 +2075,7 @@ export default function App() {
                         className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border border-[#C59B27] rounded-xl hover:bg-[#133E7C] dark:hover:bg-[#E5B842] transition-colors"
                       >
                         <Bookmark className="w-3.5 h-3.5" />
-                        <span>Save Current Document ({doc.referenceNo})</span>
+                        <span>Save Current Document</span>
                       </button>
                     )}
                   </div>
@@ -2439,8 +2102,6 @@ export default function App() {
                               <span className="uppercase font-medium text-slate-700 dark:text-slate-300">
                                 {item.docType}
                               </span>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono tabular-nums">{item.issueDate}</span>
                             </div>
                             <div className="font-semibold text-slate-900 dark:text-white truncate">
                               {item.client.companyName}
@@ -2455,16 +2116,6 @@ export default function App() {
                               {formatPHP(itemTotals.fullNetPayable)}
                             </div>
                             <div className="flex flex-wrap items-center justify-end gap-1.5">
-                              {item.docType !== 'receipt' && (
-                                <button
-                                  type="button"
-                                  onClick={() => setReceiptModalSourceDoc(item)}
-                                  className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold border border-[#C59B27] bg-[#C59B27]/15 text-[#0B2545] dark:text-[#E5B842] rounded-lg hover:bg-[#C59B27] hover:text-[#07182E] transition-colors"
-                                  title="Record payment made and generate Acknowledgement Receipt"
-                                >
-                                  <FileCheck2 className="w-3 h-3" /> Issue AR
-                                </button>
-                              )}
                               <button
                                 type="button"
                                 onClick={() => {
@@ -2472,7 +2123,7 @@ export default function App() {
                                   setActiveTab('items');
                                   showNotice(`Loaded ${item.referenceNo}`);
                                 }}
-                                className="min-h-[34px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] rounded-lg hover:bg-[#133E7C] dark:hover:bg-[#E5B842] transition-colors"
+                                className="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] rounded-lg hover:bg-[#133E7C] dark:hover:bg-[#E5B842] transition-colors"
                               >
                                 <FileText className="w-3 h-3" /> Open
                               </button>
@@ -2481,7 +2132,7 @@ export default function App() {
                                 onClick={() =>
                                   setSavedDocs((prev) => prev.filter((d) => d.id !== item.id))
                                 }
-                                className="min-h-[34px] min-w-[34px] flex items-center justify-center text-slate-400 hover:text-rose-600 transition-colors"
+                                className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-400 hover:text-rose-600 transition-colors"
                                 title="Delete from ledger"
                               >
                                 <Trash2 className="w-4 h-4" />
@@ -2495,6 +2146,34 @@ export default function App() {
                 )}
               </div>
             )}
+
+            {/* Simple Live Summary Bar at Bottom of Editor */}
+            <div className="pt-3 mt-2 border-t border-[#0B2545]/15 dark:border-[#C59B27]/25">
+              <div className="p-3 bg-[#0B2545] text-white rounded-xl border border-[#C59B27] grid grid-cols-3 gap-2 text-center">
+                <div>
+                  <div className="text-[10px] text-slate-300">Full Service Fee</div>
+                  <div className="font-mono text-xs sm:text-sm font-bold text-white tabular-nums mt-0.5">
+                    {formatPHP(totals.effectiveFullServiceFee)}
+                  </div>
+                </div>
+                <div className="border-x border-[#C59B27]/30 px-1">
+                  <div className="text-[10px] text-slate-300">
+                    {totals.isFullyPaid ? 'Paid in Full' : 'Downpayment'}
+                  </div>
+                  <div className="font-mono text-xs sm:text-sm font-bold text-[#E5B842] tabular-nums mt-0.5">
+                    {formatPHP(totals.effectiveDownpayment)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-300">Balance</div>
+                  <div className="font-mono text-xs sm:text-sm font-bold text-white tabular-nums mt-0.5">
+                    {totals.isFullyPaid
+                      ? '₱0.00'
+                      : formatPHP(totals.effectiveRemainingBalance)}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -2569,7 +2248,7 @@ export default function App() {
           }`}
         >
           <FolderOpen className="w-5 h-5" />
-          <span className="text-[10px] mt-1 tracking-tight">Ledger</span>
+          <span className="text-[10px] mt-1 tracking-tight">Corporation</span>
         </button>
 
         <button

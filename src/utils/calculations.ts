@@ -132,23 +132,28 @@ export interface SECCapitalCalculationResult {
   nameReservationFee: number;
   totalSecFilingFee: number;
   lrfFee: number;
+  includeBirDst: boolean;
+  computedBirDstAmount: number;
   birDstFee: number;
   totalStatutoryEstimate: number;
 }
 
 /**
  * Computes official Philippine SEC Filing Fee (1/5 of 1% of ACS or Increase),
- * 1% UP Law Center Legal Research Fee (LRF), and BIR Documentary Stamp Tax (1% of Subscribed Capital)
+ * 1% UP Law Center Legal Research Fee (LRF), and optional BIR Documentary Stamp Tax (1% of Subscribed Capital)
  */
 export function computeSECCapitalFees(
   mode: 'registration' | 'increase_acs',
   authorizedCapitalOrIncrease: number,
   subscribedCapital: number,
-  paidUpCapital: number
+  paidUpCapital: number,
+  includeBirDst = false
 ): SECCapitalCalculationResult {
   const acs = Math.max(0, authorizedCapitalOrIncrease);
   const sub = Math.max(0, subscribedCapital);
   const paid = Math.max(0, paidUpCapital);
+  const computedBirDstAmount = Math.ceil(sub * 0.01) + 30;
+  const birDstFee = includeBirDst ? computedBirDstAmount : 0;
 
   if (mode === 'registration') {
     // SEC Schedule: 1/5 of 1% (0.002) of Authorized Capital Stock or subscription price, minimum PHP 2,000
@@ -159,8 +164,6 @@ export function computeSECCapitalFees(
     const totalSecFilingFee = aoiFilingFee + bylawsOrAmendedFee + stbFee + nameReservationFee;
     // LRF is 1% of Filing Fees (excluding STB/Name reservation or applied on AOI+BL, min PHP 20)
     const lrfFee = Math.max(20, Math.ceil((aoiFilingFee + bylawsOrAmendedFee) * 0.01));
-    // BIR DST under Sec. 174 NIRC: PHP 2.00 for every PHP 200 (1%) of Subscribed Capital + PHP 30 loose stamp
-    const birDstFee = Math.ceil(sub * 0.01) + 30;
 
     return {
       authorizedCapitalOrIncrease: acs,
@@ -172,6 +175,8 @@ export function computeSECCapitalFees(
       nameReservationFee,
       totalSecFilingFee,
       lrfFee,
+      includeBirDst,
+      computedBirDstAmount,
       birDstFee,
       totalStatutoryEstimate: totalSecFilingFee + lrfFee + birDstFee,
     };
@@ -183,7 +188,6 @@ export function computeSECCapitalFees(
     const nameReservationFee = 0;
     const totalSecFilingFee = aoiFilingFee + bylawsOrAmendedFee;
     const lrfFee = Math.max(20, Math.ceil(totalSecFilingFee * 0.01));
-    const birDstFee = Math.ceil(sub * 0.01) + 30;
 
     return {
       authorizedCapitalOrIncrease: acs,
@@ -195,6 +199,8 @@ export function computeSECCapitalFees(
       nameReservationFee,
       totalSecFilingFee,
       lrfFee,
+      includeBirDst,
+      computedBirDstAmount,
       birDstFee,
       totalStatutoryEstimate: totalSecFilingFee + lrfFee + birDstFee,
     };

@@ -20,6 +20,7 @@ export const SECFeeCalculatorModal: React.FC<SECFeeCalculatorModalProps> = ({
   const [acs, setAcs] = useState<number>(mode === 'registration' ? 1000000 : 10000000);
   const [subscribed, setSubscribed] = useState<number>(mode === 'registration' ? 250000 : 2500000);
   const [paidUp, setPaidUp] = useState<number>(mode === 'registration' ? 62500 : 625000);
+  const [includeBirDst, setIncludeBirDst] = useState<boolean>(false);
 
   if (!isOpen) return null;
 
@@ -44,7 +45,7 @@ export const SECFeeCalculatorModal: React.FC<SECFeeCalculatorModalProps> = ({
     setPaidUp(Math.round(minSub * 0.25));
   };
 
-  const result = computeSECCapitalFees(mode, acs, subscribed, paidUp);
+  const result = computeSECCapitalFees(mode, acs, subscribed, paidUp, includeBirDst);
 
   const inputClass =
     'w-full min-h-[44px] px-3.5 py-2 text-xs font-mono bg-white dark:bg-slate-950/80 border border-slate-200/90 dark:border-white/10 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-slate-900 dark:focus:border-slate-300 focus:ring-2 focus:ring-slate-900/5 dark:focus:ring-white/10 tabular-nums rounded-xl transition-all';
@@ -59,7 +60,7 @@ export const SECFeeCalculatorModal: React.FC<SECFeeCalculatorModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Calculator className="w-4 h-4 text-[#E5B842] shrink-0" />
             <h2 className="font-display text-sm font-bold text-white">
-              SEC Statutory Filing Fee & BIR DST Calculator
+              SEC Statutory Filing Fee Calculator
             </h2>
           </div>
           <button
@@ -131,7 +132,7 @@ export const SECFeeCalculatorModal: React.FC<SECFeeCalculatorModalProps> = ({
                 className={inputClass}
               />
               <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Basis for 1.0% BIR Documentary Stamp Tax
+                25% of ACS: {formatPHP(acs * 0.25)}
               </span>
             </div>
 
@@ -168,6 +169,29 @@ export const SECFeeCalculatorModal: React.FC<SECFeeCalculatorModalProps> = ({
             ))}
           </div>
 
+          {/* Option Checkbox: Include BIR Documentary Stamp Tax (Unchecked by Default) */}
+          <label className="flex items-start sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-[#0B2545]/20 dark:border-[#C59B27]/30 bg-[#0B2545]/[0.03] dark:bg-[#071526] cursor-pointer hover:border-[#C59B27] transition-colors">
+            <div className="flex items-start sm:items-center gap-2.5">
+              <input
+                type="checkbox"
+                checked={includeBirDst}
+                onChange={(e) => setIncludeBirDst(e.target.checked)}
+                className="mt-0.5 sm:mt-0 w-4 h-4 rounded border-slate-300 text-[#0B2545] focus:ring-[#C59B27]"
+              />
+              <div>
+                <div className="text-xs font-semibold text-[#0B2545] dark:text-[#E5B842]">
+                  Include BIR Documentary Stamp Tax (DST)
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  1% of Subscribed Capital (₱2.00 per ₱200.00) + ₱30 loose stamp
+                </div>
+              </div>
+            </div>
+            <span className="font-mono text-xs font-bold text-[#0B2545] dark:text-[#E5B842] tabular-nums shrink-0">
+              +{formatPHP(result.computedBirDstAmount)}
+            </span>
+          </label>
+
           {/* Statutory Assessment Breakdown */}
           <div className="border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-slate-950/60 p-4 rounded-xl space-y-2.5 text-xs">
             <div className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 uppercase tracking-wider pb-1.5 border-b border-slate-200/70 dark:border-white/[0.08]">
@@ -203,15 +227,21 @@ export const SECFeeCalculatorModal: React.FC<SECFeeCalculatorModalProps> = ({
               </span>
             </div>
 
-            <div className="flex justify-between gap-2 text-slate-700 dark:text-slate-300">
-              <span>BIR Documentary Stamp Tax (DST — 1% of Subscribed + ₱30 stamp):</span>
-              <span className="font-mono font-medium text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
-                {formatPHP(result.birDstFee)}
-              </span>
-            </div>
+            {includeBirDst && (
+              <div className="flex justify-between gap-2 text-slate-700 dark:text-slate-300">
+                <span>BIR Documentary Stamp Tax (DST — 1% of Subscribed + ₱30 stamp):</span>
+                <span className="font-mono font-medium text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
+                  {formatPHP(result.birDstFee)}
+                </span>
+              </div>
+            )}
 
             <div className="flex justify-between gap-2 pt-2.5 border-t border-slate-200/80 dark:border-white/10 font-bold text-slate-950 dark:text-white text-sm">
-              <span>Total Statutory SEC & BIR Fees:</span>
+              <span>
+                {includeBirDst
+                  ? 'Total Statutory SEC & BIR Fees:'
+                  : 'Total Statutory SEC Filing Fees:'}
+              </span>
               <span className="font-mono tabular-nums shrink-0">
                 {formatPHP(result.totalStatutoryEstimate)}
               </span>

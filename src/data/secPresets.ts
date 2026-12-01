@@ -51,39 +51,12 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
         unitPrice: 18000,
       },
       {
-        description: 'SEC Corporate Name Reservation Fee',
-        subtext: '30-day reservation of proposed corporate name via SEC eSPARC',
-        category: 'sec_statutory_fee',
-        quantity: 1,
-        unitPrice: 100,
-      },
-      {
         description: 'SEC Filing Fee — Articles of Incorporation & By-Laws',
-        subtext: 'Computed at 1/5 of 1% of Authorized Capital Stock (min. ₱2,000 for AOI + ₱1,000 for By-Laws + ₱470 Stock & Transfer Book registration)',
+        subtext:
+          'Computed at 1/5 of 1% of Authorized Capital Stock (min. ₱2,000 for AOI + ₱1,000 for By-Laws + ₱470 Stock & Transfer Book registration)',
         category: 'sec_statutory_fee',
         quantity: 1,
         unitPrice: 3470,
-      },
-      {
-        description: 'SEC Legal Research Fee (LRF — 1% of SEC Filing Fee)',
-        subtext: 'Mandatory UP Law Center Legal Research Fund fee under P.D. 1856 (minimum ₱20.00)',
-        category: 'sec_statutory_fee',
-        quantity: 1,
-        unitPrice: 35,
-      },
-      {
-        description: 'BIR Documentary Stamp Tax (DST) on Original Share Issuance',
-        subtext: 'Computed at ₱2.00 for every ₱200.00 (1%) of Subscribed Capital Stock plus ₱30.00 loose documentary stamps',
-        category: 'bir_tax_dst',
-        quantity: 1,
-        unitPrice: 2530,
-      },
-      {
-        description: 'Notarial, Authentication & Hardcopy Dossier Transmittal',
-        subtext: 'Notarization of Articles of Incorporation, Treasurer’s Authority, and courier submission of wet-signed originals to SEC',
-        category: 'out_of_pocket',
-        quantity: 1,
-        unitPrice: 2500,
       },
     ],
     requirementsChecklist: [
@@ -95,24 +68,10 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
       'Copy of Two (2) Valid Government-Issued IDs with three (3) specimen signatures for each Incorporator/Officer',
     ],
     defaultNotes: {
-      quotation: [
-        'Professional Assistance Fee is billed 50% upon engagement confirmation and 50% upon release of the Digital SEC Certificate of Incorporation.',
-        'All SEC Filing Fees, Legal Research Fees (LRF), and BIR Documentary Stamp Taxes (DST) are 100% payable upfront upon issuance of the SEC Payment Assessment Form (PAF).',
-        'Statutory fees above are estimated based on an Authorized Capital Stock of ₱1,000,000.00 and Subscribed Capital of ₱250,000.00. Actual SEC assessment applies.',
-        'This quotation is valid for thirty (30) calendar days from the date of issue.',
-      ],
-      billing: [
-        'Please remit 100% of the SEC Statutory Filing Fees and the agreed tranche of the Assistance Fee to initiate eSPARC Payment Assessment settlement.',
-        'Kindly send a copy of the validated bank deposit slip or InstaPay/PESONet confirmation upon remittance.',
-      ],
-      invoice: [
-        'Reimbursable SEC and BIR statutory fees are billed as pass-through government advances.',
-        'Please settle within the due date indicated above.',
-      ],
-      receipt: [
-        'This Acknowledgement Receipt confirms receipt of the specified funds for SEC Corporate Registration assistance and statutory fee advances.',
-        'Official SEC Electronic Official Receipt (eOR) from the ePAY portal will be transmitted directly to the client upon SEC payment posting.',
-      ],
+      quotation: [],
+      billing: [],
+      invoice: [],
+      receipt: [],
     },
   },
 
@@ -135,55 +94,23 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
       },
       {
         description: 'SEC Amendment Filing Fee (Amended AOI & By-Laws)',
-        subtext: 'Standard SEC filing fee for Amended Articles of Incorporation (₱2,000) and Amended By-Laws (₱1,000)',
+        subtext:
+          'Standard SEC filing fee for Amended Articles of Incorporation (₱2,000) and Amended By-Laws (₱1,000)',
         category: 'sec_statutory_fee',
         quantity: 1,
         unitPrice: 3000,
-      },
-      {
-        description: 'SEC Name Reservation Fee (if Amending Corporate Name)',
-        subtext: 'Reservation of new corporate name / trade name via SEC portal',
-        category: 'sec_statutory_fee',
-        quantity: 1,
-        unitPrice: 100,
-      },
-      {
-        description: 'SEC Legal Research Fee (LRF — 1% of Filing Fee)',
-        subtext: 'Mandatory 1% UP Law Center Legal Research Fee (minimum ₱20.00)',
-        category: 'sec_statutory_fee',
-        quantity: 1,
-        unitPrice: 31,
-      },
-      {
-        description: 'Notarization of Directors’ Certificate & Secretary’s Certificates',
-        subtext: 'Notarial fees for multi-signatory Directors’ Certificate, Amended AOI/BL, and hardcopy submission to SEC',
-        category: 'out_of_pocket',
-        quantity: 1,
-        unitPrice: 2200,
       },
     ],
     requirementsChecklist: [
       'Copy of Latest Certificate of Incorporation and previously approved Articles of Incorporation & By-Laws',
       'Latest General Information Sheet (GIS) and Audited Financial Statements (AFS) duly received by SEC via eFAST',
       'Specific details of proposed amendment(s) (e.g., new Principal Office Address, updated Primary/Secondary Purpose, or new Corporate Name)',
-      'TIN and valid government IDs of the President, Corporate Secretary, and at least majority of the Board of Directors',
-      'SEC Monitoring Clearance (if required by the assigned SEC Company Registration and Monitoring Department examiner)',
     ],
     defaultNotes: {
-      quotation: [
-        'All changed provisions in the Amended Articles of Incorporation must be underscored and followed by "[AMENDED ON (DATE OF MEETING)]" per SEC guidelines.',
-        'Requires affirmative vote of majority of the Board of Directors and stockholders representing at least two-thirds (2/3) of the Outstanding Capital Stock.',
-        'Any unassessed SEC compliance penalties discovered during pre-evaluation (e.g., late GIS/AFS filings) are separate from this quotation.',
-      ],
-      billing: [
-        'Kindly settle the SEC eAMEND statutory filing fees and professional assistance fee tranche to proceed with uploading the notarized amendment documents.',
-      ],
-      invoice: [
-        'Reimbursable government filing fees and notarial charges are billed at cost as pass-through advances.',
-      ],
-      receipt: [
-        'Payment received is applied toward the SEC Amendment engagement as itemized in the Statement of Account.',
-      ],
+      quotation: [],
+      billing: [],
+      invoice: [],
+      receipt: [],
     },
   },
 
@@ -206,31 +133,11 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
       },
       {
         description: 'SEC Filing Fee on Increase of Authorized Capital Stock',
-        subtext: 'Computed at 1/5 of 1% (0.20%) of the Increase in Authorized Capital Stock (minimum ₱3,000.00) + ₱2,000.00 Amended AOI fee',
+        subtext:
+          'Computed at 1/5 of 1% (0.20%) of the Increase in Authorized Capital Stock (minimum ₱3,000.00) + ₱2,000.00 Amended AOI fee',
         category: 'sec_statutory_fee',
         quantity: 1,
         unitPrice: 22000,
-      },
-      {
-        description: 'SEC Legal Research Fee (LRF — 1% of SEC Filing Fee)',
-        subtext: 'Mandatory 1% UP Law Center Legal Research Fund fee on total SEC filing fee',
-        category: 'sec_statutory_fee',
-        quantity: 1,
-        unitPrice: 220,
-      },
-      {
-        description: 'BIR Documentary Stamp Tax (DST — BIR Form 2000) on New Subscriptions',
-        subtext: 'Computed at ₱2.00 per ₱200.00 (1.0%) par value of newly subscribed shares under the capital increase',
-        category: 'bir_tax_dst',
-        quantity: 1,
-        unitPrice: 25000,
-      },
-      {
-        description: 'Notarial, Bank Certificate Verification & Dossier Collating Fees',
-        subtext: 'Notarization of four (4) sets of Certificate of Increase, Treasurer’s Affidavit, Amended AOI, and SEC hardcopy binding',
-        category: 'out_of_pocket',
-        quantity: 1,
-        unitPrice: 3500,
       },
     ],
     requirementsChecklist: [
@@ -242,20 +149,10 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
       'Proof of Inward Remittance / Bank Certificate of Deposit / Special Audit Report (depending on mode of payment: Cash, Conversion of Advances/Liabilities to Equity, or Stock Dividend)',
     ],
     defaultNotes: {
-      quotation: [
-        'Sample statutory computation above assumes an Increase in Authorized Capital Stock of ₱10,000,000.00 with ₱2,500,000.00 new subscription. Use the built-in SEC Fee Calculator to adjust for your exact capital increase.',
-        'If subscription payment is via Conversion of Advances/Liabilities to Equity rather than Cash, an Special Audit Report by an SEC-accredited External Auditor may be required.',
-        'BIR Documentary Stamp Tax (BIR Form 2000) must be filed on or before the 5th day of the month following the SEC approval or subscription.',
-      ],
-      billing: [
-        'Statutory SEC Filing Fees and LRF are payable upon issuance of the SEC Payment Assessment Form (PAF) following pre-evaluation by the SEC Financial Specialist.',
-      ],
-      invoice: [
-        'Statutory SEC Filing Fees and BIR DST are pass-through government remittances.',
-      ],
-      receipt: [
-        'Received funds for Increase of Authorized Capital Stock processing. Official SEC eOR and BIR Form 2000 proof of payment will be furnished upon filing.',
-      ],
+      quotation: [],
+      billing: [],
+      invoice: [],
+      receipt: [],
     },
   },
 
@@ -278,24 +175,11 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
       },
       {
         description: 'SEC Dissolution / Shortening of Term Filing Fee & LRF',
-        subtext: 'Statutory SEC filing fee for Request for Dissolution / Amended AOI Shortening Corporate Term including 1% LRF',
+        subtext:
+          'Statutory SEC filing fee for Request for Dissolution / Amended AOI Shortening Corporate Term including 1% LRF',
         category: 'sec_statutory_fee',
         quantity: 1,
         unitPrice: 3030,
-      },
-      {
-        description: 'Newspaper Publication of Notice of Dissolution (Once a Week for 3 Consecutive Weeks)',
-        subtext: 'Mandatory publication in a newspaper of general circulation + Publisher’s Affidavit of Publication',
-        category: 'out_of_pocket',
-        quantity: 1,
-        unitPrice: 14500,
-      },
-      {
-        description: 'Notarial, Certified True Copies & SEC Transmittal Expenses',
-        subtext: 'Notarization of Verified Petition, Directors’ Certificate, Secretary’s Certificate of No Pending Case, and courier fees',
-        category: 'out_of_pocket',
-        quantity: 1,
-        unitPrice: 3000,
       },
     ],
     requirementsChecklist: [
@@ -307,19 +191,10 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
       'Secretary’s Certificate of No Pending Intra-Corporate Case or Action Against the Corporation',
     ],
     defaultNotes: {
-      quotation: [
-        'Scope covers SEC Corporate Dissolution. Separate BIR Closure / Application for Cancellation of TIN (BIR Form 1905) and LGU Mayor’s Permit Retirement can be quoted under a separate tax closure engagement.',
-        'Newspaper publication cost depends on the assigned broadsheet/newspaper of general circulation and column-inch length of the Notice.',
-      ],
-      billing: [
-        'Newspaper publication deposit and initial professional fee tranche are required upon execution of the Board and Stockholders’ Dissolution Resolutions.',
-      ],
-      invoice: [
-        'Publication expenses and SEC filing fees are pass-through disbursements supported by publisher and SEC receipts.',
-      ],
-      receipt: [
-        'Payment acknowledged for Corporate Dissolution assistance with the Securities and Exchange Commission.',
-      ],
+      quotation: [],
+      billing: [],
+      invoice: [],
+      receipt: [],
     },
   },
 
@@ -334,31 +209,19 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
     defaultLineItems: [
       {
         description: 'SEC Assistance Fee — GIS Preparation & eFAST Portal Filing',
-        subtext: 'Drafting of Annual / Amended General Information Sheet (GIS), Beneficial Ownership Declaration, eFAST account management, and submission until "Accepted" status',
+        subtext:
+          'Drafting of Annual / Amended General Information Sheet (GIS), Beneficial Ownership Declaration, eFAST account management, and submission until "Accepted" status',
         category: 'professional_fee',
         quantity: 1,
         unitPrice: 8500,
       },
       {
-        description: 'SEC Assistance Fee — SEC Monitoring Assessment & Certificate of Good Standing',
-        subtext: 'Application for SEC Monitoring Clearance, reconciliation of historical GIS/AFS records, and securing Certificate of No Derogatory Information / Good Standing',
-        category: 'professional_fee',
-        quantity: 1,
-        unitPrice: 9500,
-      },
-      {
         description: 'SEC Certification / Monitoring Fee & LRF',
-        subtext: 'Statutory SEC fee for Certificate of Good Standing / No Derogatory Information and monitoring sheet evaluation',
+        subtext:
+          'Statutory SEC fee for Certificate of Good Standing / No Derogatory Information and monitoring sheet evaluation',
         category: 'sec_statutory_fee',
         quantity: 1,
         unitPrice: 2020,
-      },
-      {
-        description: 'Notarial & Secretarial Out-of-Pocket Charges',
-        subtext: 'Notarization of GIS and Secretary’s Certificates',
-        category: 'out_of_pocket',
-        quantity: 1,
-        unitPrice: 1000,
       },
     ],
     requirementsChecklist: [
@@ -369,19 +232,10 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
       'Previous SEC Monitoring Sheet or Show Cause Order (if any)',
     ],
     defaultNotes: {
-      quotation: [
-        'Annual GIS must be submitted via SEC eFAST within thirty (30) calendar days from the date of the actual Annual Stockholders’ Meeting.',
-        'Any statutory SEC fines or late filing penalties assessed by the SEC Monitoring Department are for the direct account of the client corporation.',
-      ],
-      billing: [
-        'Full settlement of the professional fee and SEC certification fee is requested upon filing via SEC eFAST.',
-      ],
-      invoice: [
-        'Thank you for entrusting your annual corporate secretarial and SEC eFAST compliance to our firm.',
-      ],
-      receipt: [
-        'Payment received for SEC GIS/AFS eFAST compliance and monitoring assistance.',
-      ],
+      quotation: [],
+      billing: [],
+      invoice: [],
+      receipt: [],
     },
   },
 
@@ -396,31 +250,19 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
     defaultLineItems: [
       {
         description: 'SEC Assistance Fee — Foreign Corporation License Application (F-103 / F-104)',
-        subtext: 'Preparation of SEC Form F-103/F-104, Resident Agent Acceptance, review of Apostilled parent company documents, eSPARC filing, and SEC follow-up',
+        subtext:
+          'Preparation of SEC Form F-103/F-104, Resident Agent Acceptance, review of Apostilled parent company documents, eSPARC filing, and SEC follow-up',
         category: 'professional_fee',
         quantity: 1,
         unitPrice: 45000,
       },
       {
         description: 'SEC Foreign License Filing Fee & Name Reservation',
-        subtext: 'Computed at 1% of actual inward remittance / assigned capital (minimum ₱3,000.00) + Name Reservation',
+        subtext:
+          'Computed at 1% of actual inward remittance / assigned capital (minimum ₱3,000.00) + Name Reservation',
         category: 'sec_statutory_fee',
         quantity: 1,
         unitPrice: 12100,
-      },
-      {
-        description: 'SEC Legal Research Fee (LRF — 1% of Filing Fee)',
-        subtext: 'Mandatory 1% UP Law Center Legal Research Fund fee',
-        category: 'sec_statutory_fee',
-        quantity: 1,
-        unitPrice: 121,
-      },
-      {
-        description: 'Notarial, Dossier Binding & Regulatory Out-of-Pocket Expenses',
-        subtext: 'Philippine notarization of Resident Agent Undertakings, Form F-103/F-104, and hardcopy SEC submission',
-        category: 'out_of_pocket',
-        quantity: 1,
-        unitPrice: 3500,
       },
     ],
     requirementsChecklist: [
@@ -432,19 +274,10 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
       'Proof of Inward Remittance of Assigned Capital (minimum US$200,000 for Branch Office or US$30,000 for Representative Office, subject to FIA exceptions)',
     ],
     defaultNotes: {
-      quotation: [
-        'Within sixty (60) days after the issuance of the SEC License, a Foreign Branch Office is required to deposit acceptable securities with the SEC worth at least ₱500,000.00 under the Revised Corporation Code.',
-        'All foreign-executed corporate documents must be duly Apostilled (or authenticated by the Philippine Embassy if from a non-Apostille jurisdiction).',
-      ],
-      billing: [
-        '50% Engagement Fee is payable upon commencement of document review; statutory SEC filing fees are payable upon issuance of the SEC Payment Assessment Form.',
-      ],
-      invoice: [
-        'Professional fee billed for Foreign Corporation SEC Licensing assistance.',
-      ],
-      receipt: [
-        'Payment received for SEC Foreign Corporation License application assistance.',
-      ],
+      quotation: [],
+      billing: [],
+      invoice: [],
+      receipt: [],
     },
   },
 
@@ -459,24 +292,19 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
     defaultLineItems: [
       {
         description: 'SEC Assistance Fee — Share Transfer Documentation & STB Recording',
-        subtext: 'Drafting of Deed of Sale/Assignment of Shares, Secretary’s Certificate, cancellation & issuance of Stock Certificates, STB ledger posting, and Amended GIS filing',
+        subtext:
+          'Drafting of Deed of Sale/Assignment of Shares, Secretary’s Certificate, cancellation & issuance of Stock Certificates, STB ledger posting, and Amended GIS filing',
         category: 'professional_fee',
         quantity: 1,
         unitPrice: 14000,
       },
       {
         description: 'Stock & Transfer Book (STB) Ledger & SEC Stamping / Registration Fee',
-        subtext: 'Official hardbound Stock & Transfer Book, Stock Certificate booklet, and SEC registration fee',
+        subtext:
+          'Official hardbound Stock & Transfer Book, Stock Certificate booklet, and SEC registration fee',
         category: 'sec_statutory_fee',
         quantity: 1,
         unitPrice: 2800,
-      },
-      {
-        description: 'Notarial & Courier Out-of-Pocket Expenses',
-        subtext: 'Notarization of Deeds of Sale of Shares and Corporate Secretary Certifications',
-        category: 'out_of_pocket',
-        quantity: 1,
-        unitPrice: 2000,
       },
     ],
     requirementsChecklist: [
@@ -486,18 +314,10 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
       'BIR Electronic Certificate Authorizing Registration (eCAR) for recording of secondary share transfers in the STB',
     ],
     defaultNotes: {
-      quotation: [
-        'Note: Under the National Internal Revenue Code, no transfer of shares of stock shall be recorded in the Stock and Transfer Book unless accompanied by a BIR Certificate Authorizing Registration (eCAR). Separate assistance for BIR eCAR processing (CGT & DST filing) is available upon request.',
-      ],
-      billing: [
-        'Kindly settle the billed amount to proceed with drafting the share transfer instruments and STB recording.',
-      ],
-      invoice: [
-        'Professional fees for Corporate Secretarial and Stock & Transfer Book administration.',
-      ],
-      receipt: [
-        'Payment received for Stock & Transfer Book and Share Transfer corporate assistance.',
-      ],
+      quotation: [],
+      billing: [],
+      invoice: [],
+      receipt: [],
     },
   },
 
@@ -512,7 +332,8 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
     defaultLineItems: [
       {
         description: 'SEC Corporate Assistance & Professional Fee',
-        subtext: 'Drafting of corporate resolutions, certifications, petitions, and liaison before the Securities and Exchange Commission',
+        subtext:
+          'Drafting of corporate resolutions, certifications, petitions, and liaison before the Securities and Exchange Commission',
         category: 'professional_fee',
         quantity: 1,
         unitPrice: 15000,
@@ -524,34 +345,17 @@ export const SEC_TRANSACTION_PRESETS: Record<SECTransactionCategory, SECPresetTe
         quantity: 1,
         unitPrice: 2020,
       },
-      {
-        description: 'Notarial & Out-of-Pocket Disbursements',
-        subtext: 'Notarization of corporate instruments, certified true copies, and courier transmittal',
-        category: 'out_of_pocket',
-        quantity: 1,
-        unitPrice: 1800,
-      },
     ],
     requirementsChecklist: [
       'Certificate of Incorporation and latest Articles of Incorporation & By-Laws',
       'Latest General Information Sheet (GIS) and Audited Financial Statements (AFS)',
       'Signed Secretary’s Certificate / Board Resolution authorizing the transaction and designating the authorized representative',
-      'Valid Government IDs and TIN of Corporate Signatories',
     ],
     defaultNotes: {
-      quotation: [
-        'Professional fee is payable 50% upon engagement and 50% upon completion of the SEC transaction.',
-        'Government filing fees are billed at actual SEC Payment Assessment Form (PAF) rates.',
-      ],
-      billing: [
-        'Please remit payment to the designated bank account and send proof of transfer for immediate processing.',
-      ],
-      invoice: [
-        'Professional fees billed for SEC Corporate Regulatory & Compliance Assistance.',
-      ],
-      receipt: [
-        'Payment received with thanks for SEC Corporate Assistance services.',
-      ],
+      quotation: [],
+      billing: [],
+      invoice: [],
+      receipt: [],
     },
   },
 };
