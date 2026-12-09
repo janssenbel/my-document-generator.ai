@@ -58,6 +58,7 @@ const STORAGE_KEY_DOCS = 'lexcorp_sec_saved_docs_v2';
 const LEGACY_STORAGE_KEY_DOCS = 'lexcorp_sec_saved_docs_v1';
 const STORAGE_KEY_PROVIDER = 'lexcorp_sec_provider_v1';
 const STORAGE_KEY_THEME = 'lexcorp_sec_theme_v1';
+const STORAGE_KEY_TURNAROUND = 'lexcorp_sec_turnaround_v1';
 
 type EditorTab = 'items' | 'client' | 'tax_receipt' | 'checklist' | 'saved';
 
@@ -209,9 +210,36 @@ export default function App() {
     }
   });
 
-  const [doc, setDoc] = useState<SECDocument>(() =>
-    createDocumentFromPreset('amendment', 'quotation')
-  );
+  const [customTurnarounds, setCustomTurnarounds] = useState<
+    Partial<Record<SECTransactionCategory, string>>
+  >(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_TURNAROUND);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  });
+
+  const [doc, setDoc] = useState<SECDocument>(() => {
+    const initial = createDocumentFromPreset('amendment', 'quotation');
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY_TURNAROUND);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.amendment === 'string') {
+          return { ...initial, processingTimeline: parsed.amendment };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return initial;
+  });
 
   const [savedDocs, setSavedDocs] = useState<SECDocument[]>(() => {
     try {
@@ -259,6 +287,14 @@ export default function App() {
       // ignore
     }
   }, [savedDocs]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY_TURNAROUND, JSON.stringify(customTurnarounds));
+    } catch {
+      // ignore
+    }
+  }, [customTurnarounds]);
 
   const showNotice = (msg: string) => {
     setSavedToast(msg);
@@ -536,6 +572,7 @@ export default function App() {
   // Apply SEC Transaction Preset from Dropdown List
   const handleSelectSECPreset = (category: SECTransactionCategory) => {
     const preset = SEC_TRANSACTION_PRESETS[category];
+    const savedTurnaround = customTurnarounds[category] ?? preset.processingTimeline;
     const newLineItems: LineItem[] = preset.defaultLineItems.map((item, idx) => ({
       ...item,
       id: `item-${category}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
@@ -548,7 +585,7 @@ export default function App() {
         secCategory: category,
         transactionTitle: preset.transactionTitle,
         secPortalSystem: preset.secPortalSystem,
-        processingTimeline: preset.processingTimeline,
+        processingTimeline: savedTurnaround,
         scopeSummary: preset.scopeSummary,
         requirementsChecklist: [...preset.requirementsChecklist],
         notesAndTerms: [...preset.defaultNotes[prev.docType]],
@@ -574,12 +611,15 @@ export default function App() {
 
     if (mode === 'registration_template') {
       const freshDoc = createDocumentFromPreset('registration', doc.docType);
+      const regTurnaround =
+        customTurnarounds.registration ?? SEC_TRANSACTION_PRESETS.registration.processingTimeline;
       setDoc({
         ...freshDoc,
         id: `doc-${Date.now()}`,
         referenceNo: newRef,
         issueDate: today,
         validUntilOrDueDate: validDate,
+        processingTimeline: regTurnaround,
         client: {
           companyName: '',
           secRegNo: 'For eSPARC Incorporation',
@@ -1210,6 +1250,50 @@ export default function App() {
                     rows={3}
                     value={doc.transactionTitle}
                     onChange={(e) => setDoc({ ...doc, transactionTitle: e.target.value })}
+                    className={textareaBaseClass}
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label className="font-semibold text-[#0B2545] dark:text-slate-200">
+                      Turnaround Time (Estimated Processing Timeline)
+                    </label>
+                    {customTurnarounds[doc.secCategory] !== undefined &&
+                      doc.processingTimeline !==
+                        SEC_TRANSACTION_PRESETS[doc.secCategory].processingTimeline && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const defaultVal =
+                              SEC_TRANSACTION_PRESETS[doc.secCategory].processingTimeline;
+                            setDoc({ ...doc, processingTimeline: defaultVal });
+                            setCustomTurnarounds((prev) => {
+                              const next = { ...prev };
+                              delete next[doc.secCategory];
+                              return next;
+                            });
+                            showNotice('Reset turnaround time to template default');
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-[#0B2545] dark:text-[#E5B842] bg-[#C59B27]/20 hover:bg-[#C59B27]/35 border border-[#C59B27]/60 rounded-lg transition-colors whitespace-nowrap"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reset Default</span>
+                        </button>
+                      )}
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={doc.processingTimeline}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setDoc({ ...doc, processingTimeline: val });
+                      setCustomTurnarounds((prev) => ({
+                        ...prev,
+                        [doc.secCategory]: val,
+                      }));
+                    }}
+                    placeholder="e.g., 7 to 12 Working Days upon complete signatory execution..."
                     className={textareaBaseClass}
                   />
                 </div>
