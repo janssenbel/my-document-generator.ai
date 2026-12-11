@@ -443,23 +443,85 @@ export function amountToWordsPHP(amount: number): string {
   return `${words} PESOS ONLY`;
 }
 
-export function createDocumentFromPreset(
-  category: SECTransactionCategory,
-  docType: 'quotation' | 'billing' | 'invoice' | 'receipt' = 'quotation'
-): SECDocument {
-  const preset = SEC_TRANSACTION_PRESETS[category];
-  const prefixMap = {
+const ACRONYM_STOP_WORDS = new Set([
+  'OF',
+  'THE',
+  'AND',
+  'FOR',
+  'IN',
+  'ON',
+  'AT',
+  'TO',
+  'BY',
+  'A',
+  'AN',
+]);
+
+export function getLocalISODate(date: Date = new Date()): string {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+export function getCorporationAcronym(companyName: string): string {
+  const cleaned = (companyName || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '';
+  if (words.length === 1) {
+    return words[0].slice(0, 6);
+  }
+
+  const significant = words.filter((w) => !ACRONYM_STOP_WORDS.has(w));
+  const sourceWords = significant.length > 0 ? significant : words;
+  return sourceWords.map((w) => w[0]).join('');
+}
+
+export function buildDocumentReferenceNo(
+  docType: 'quotation' | 'billing' | 'invoice' | 'receipt',
+  dateStr?: string,
+  companyName?: string
+): string {
+  const prefixMap: Record<'quotation' | 'billing' | 'invoice' | 'receipt', string> = {
     quotation: 'QTN',
     billing: 'SOA',
     invoice: 'INV',
     receipt: 'AR',
   };
-  const today = new Date().toISOString().slice(0, 10);
-  const validDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+
+  const fallbackDate = getLocalISODate();
+  const normalizedDate =
+    dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim()) ? dateStr.trim() : fallbackDate;
+  const year = normalizedDate.slice(0, 4);
+  const mmdd = `${normalizedDate.slice(5, 7)}${normalizedDate.slice(8, 10)}`;
+  const acronym = getCorporationAcronym(companyName || '');
+
+  return acronym
+    ? `SEC-${prefixMap[docType]}-${year}-${mmdd}-${acronym}`
+    : `SEC-${prefixMap[docType]}-${year}-${mmdd}`;
+}
+
+export function isStandardSECReferenceNo(referenceNo: string): boolean {
+  return /^SEC-(QTN|SOA|INV|AR)-\d{4}-\d{4}(-[A-Z0-9]+)?$/i.test((referenceNo || '').trim());
+}
+
+export function createDocumentFromPreset(
+  category: SECTransactionCategory,
+  docType: 'quotation' | 'billing' | 'invoice' | 'receipt' = 'quotation'
+): SECDocument {
+  const preset = SEC_TRANSACTION_PRESETS[category];
+  const today = getLocalISODate();
+  const validDate = getLocalISODate(new Date(Date.now() + 30 * 86400000));
+  const defaultCompanyName = 'PACIFIC HORIZON HOLDINGS & VENTURES INC.';
 
   const lineItems: LineItem[] = preset.defaultLineItems.map((item, idx) => ({
     ...item,
-    id: `item-${category}-${idx}-${ Math.random().toString(36).slice(2, 6) }`,
+    id: `item-${category}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
   }));
 
   const totalAmount = lineItems.reduce((acc, item) => acc + item.quantity * item.unitPrice, 0);
@@ -467,7 +529,7 @@ export function createDocumentFromPreset(
   return {
     id: `doc-${Date.now()}`,
     docType,
-    referenceNo: `SEC-${prefixMap[docType]}-2026-0108`,
+    referenceNo: buildDocumentReferenceNo(docType, today, defaultCompanyName),
     issueDate: today,
     validUntilOrDueDate: validDate,
     secCategory: category,
@@ -476,7 +538,7 @@ export function createDocumentFromPreset(
     processingTimeline: preset.processingTimeline,
     scopeSummary: preset.scopeSummary,
     client: {
-      companyName: 'PACIFIC HORIZON HOLDINGS & VENTURES INC.',
+      companyName: defaultCompanyName,
       secRegNo: category === 'registration' ? 'For eSPARC Incorporation' : 'CS201948219',
       tin: '010-492-817-000',
       address: '18th Floor, Ore Central Tower, 9th Avenue cor. 31st Street, Bonifacio Global City, Taguig City',

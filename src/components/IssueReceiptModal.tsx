@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Download, FileCheck2, RotateCcw, Trash2, X } from 'lucide-react';
-import { amountToWordsPHP, formatPHP, SEC_TRANSACTION_PRESETS } from '../data/secPresets';
-import { PaymentRecord, ReceiptDetails, SECDocument } from '../types/document';
+import {
+  amountToWordsPHP,
+  buildDocumentReferenceNo,
+  formatPHP,
+  getLocalISODate,
+  isStandardSECReferenceNo,
+  SEC_TRANSACTION_PRESETS,
+} from '../data/secPresets';
+import { PaymentRecord, PaymentTermsPreset, ReceiptDetails, SECDocument } from '../types/document';
 import { calculateDocumentTotals } from '../utils/calculations';
 
 interface IssueReceiptModalProps {
@@ -14,6 +21,65 @@ interface IssueReceiptModalProps {
 }
 
 type PaymentPresetType = 'full' | 'tranche' | 'statutory_only' | 'remaining_balance' | 'custom';
+
+const PAYMENT_TERMS_OPTIONS: {
+  id: PaymentTermsPreset;
+  label: string;
+}[] = [
+  {
+    id: '50_50',
+    label: '50% Downpayment and 50% Upon Completion',
+  },
+  {
+    id: '50_prof_100_sec',
+    label: '50% Assistance Fee + 100% SEC Fees Upfront, 50% Upon Completion',
+  },
+  {
+    id: '30_70',
+    label: '30% Downpayment and 70% Upon Completion',
+  },
+  {
+    id: '70_30',
+    label: '70% Downpayment and 30% Upon Completion',
+  },
+  {
+    id: '100_upfront',
+    label: '100% Full Payment Upon Engagement',
+  },
+  {
+    id: 'milestone_50_30_20',
+    label: '50% Downpayment · 30% Upon SEC Filing · 20% Upon SEC Approval',
+  },
+  {
+    id: 'other',
+    label: 'Others (Specify Custom Mode of Payment / Schedule)',
+  },
+];
+
+function computeDownpaymentForTerms(
+  preset: PaymentTermsPreset,
+  fullFee: number,
+  profFee: number,
+  reimbFee: number,
+  fallbackAmount: number
+): number {
+  if (preset === '50_50' || preset === 'milestone_50_30_20') {
+    return Math.round(fullFee * 0.5 * 100) / 100;
+  }
+  if (preset === '50_prof_100_sec') {
+    return Math.round((profFee * 0.5 + reimbFee) * 100) / 100;
+  }
+  if (preset === '30_70') {
+    return Math.round(fullFee * 0.3 * 100) / 100;
+  }
+  if (preset === '70_30') {
+    return Math.round(fullFee * 0.7 * 100) / 100;
+  }
+  if (preset === '100_upfront') {
+    return fullFee;
+  }
+  return Math.min(fullFee, Math.max(0, fallbackAmount));
+}
 
 export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
   isOpen,
@@ -28,11 +94,14 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
   const sumPriorHistory = existingHistory.reduce((sum, p) => sum + (Number(p.amountPaid) || 0), 0);
 
   const [presetType, setPresetType] = useState<PaymentPresetType>('full');
+  const [paymentTermsPreset, setPaymentTermsPreset] = useState<PaymentTermsPreset>('50_50');
+  const [customTermsText, setCustomTermsText] = useState('');
   const [receiptNo, setReceiptNo] = useState('');
   const [paymentDate, setPaymentDate] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<ReceiptDetails['paymentMethod']>(
     'Bank Transfer / PESONet / InstaPay'
   );
+  const [customPaymentMethod, setCustomPaymentMethod] = useState('');
   const [issuingBank, setIssuingBank] = useState('');
   const [referenceNo, setReferenceNo] = useState('');
   const [paymentPurpose, setPaymentPurpose] = useState('');
@@ -52,18 +121,24 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
         ? historySum
         : Number(sourceDoc.receiptDetails.previousPayments) || 0;
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalISODate();
+    const effectiveReceiptDate = sourceDoc.receiptDetails.paymentDate || todayStr;
     const randomSeq = Math.floor(1000 + Math.random() * 9000);
-    const generatedArNo =
-      sourceDoc.docType === 'receipt' && sourceDoc.referenceNo.startsWith('SEC-AR-')
-        ? sourceDoc.referenceNo
-        : `SEC-AR-${todayStr.slice(0, 4)}-${randomSeq}`;
+    const generatedArNo = buildDocumentReferenceNo(
+      'receipt',
+      effectiveReceiptDate,
+      sourceDoc.client.companyName
+    );
 
+    const initialTermsPreset = sourceDoc.receiptDetails.paymentTermsPreset || '50_50';
+    setPaymentTermsPreset(initialTermsPreset);
+    setCustomTermsText(sourceDoc.taxConfig.trancheDescription || '');
     setReceiptNo(generatedArNo);
-    setPaymentDate(sourceDoc.receiptDetails.paymentDate || todayStr);
+    setPaymentDate(effectiveReceiptDate);
     setPaymentMethod(
       sourceDoc.receiptDetails.paymentMethod || 'Bank Transfer / PESONet / InstaPay'
     );
+    setCustomPaymentMethod(sourceDoc.receiptDetails.customPaymentMethod || '');
     setIssuingBank(sourceDoc.receiptDetails.issuingBank || 'BDO Unibank / BPI');
     setReferenceNo(sourceDoc.receiptDetails.referenceNo || `FT-${todayStr.replace(/-/g, '')}-${randomSeq}`);
     setTotalContractPrice(computedTotals.fullNetPayable);
@@ -76,6 +151,10 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
       setPaymentPurpose(
         `Final / Subsequent Payment for ${sourceDoc.transactionTitle} (Ref: ${sourceDoc.referenceNo})`
       );
+    } else if (initialTermsPreset === '100_upfront' || sourceDoc.receiptDetails.isFullyPaid) {
+      setPresetType('full');
+      setAmountReceived(computedTotals.fullNetPayable);
+      setPaymentPurpose(`Full Payment for ${sourceDoc.transactionTitle}`);
     } else if (sourceDoc.taxConfig.applyTrancheSplit) {
       setPresetType('tranche');
       setAmountReceived(computedTotals.trancheTotalDueNow);
@@ -136,11 +215,20 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
   );
 
   const handleConfirm = (exportPdfNow: boolean) => {
-    const cleanReceiptNo = receiptNo.trim() || `SEC-AR-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const resolvedDate = paymentDate || getLocalISODate();
+    const cleanReceiptNo =
+      receiptNo.trim() ||
+      buildDocumentReferenceNo('receipt', resolvedDate, sourceDoc.client.companyName);
+    const termsMeta = PAYMENT_TERMS_OPTIONS.find((o) => o.id === paymentTermsPreset);
+    const resolvedTermsDescription =
+      paymentTermsPreset === 'other'
+        ? customTermsText.trim() || sourceDoc.taxConfig.trancheDescription
+        : termsMeta?.label || '50% Downpayment and 50% Upon Completion';
+
     const newPaymentRecord: PaymentRecord = {
       id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       receiptNo: cleanReceiptNo,
-      paymentDate: paymentDate || new Date().toISOString().slice(0, 10),
+      paymentDate: resolvedDate,
       paymentMethod,
       issuingBank: issuingBank.trim(),
       referenceNo: referenceNo.trim(),
@@ -153,7 +241,9 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
 
     const updatedReceiptDetails: ReceiptDetails = {
       ...sourceDoc.receiptDetails,
+      paymentTermsPreset,
       paymentMethod,
+      customPaymentMethod: paymentMethod === 'Others' ? customPaymentMethod.trim() : '',
       isFullyPaid: remainingBalance === 0,
       issuingBank: issuingBank.trim(),
       referenceNo: referenceNo.trim(),
@@ -165,8 +255,15 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
       overrideAutoAmount: true,
     };
 
+    const updatedTaxConfig = {
+      ...sourceDoc.taxConfig,
+      applyTrancheSplit: true,
+      trancheDescription: resolvedTermsDescription,
+    };
+
     const updatedSourceDoc: SECDocument = {
       ...sourceDoc,
+      taxConfig: updatedTaxConfig,
       receiptDetails: updatedReceiptDetails,
       paymentHistory: updatedHistory,
       updatedAt: new Date().toISOString(),
@@ -178,6 +275,7 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
       docType: 'receipt',
       referenceNo: cleanReceiptNo,
       issueDate: paymentDate || new Date().toISOString().slice(0, 10),
+      taxConfig: updatedTaxConfig,
       notesAndTerms:
         preset && preset.defaultNotes.receipt
           ? [...preset.defaultNotes.receipt]
@@ -291,6 +389,70 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
               )}
             </div>
           )}
+
+          {/* Mode of Payment / Schedule Selector */}
+          <div className="space-y-2.5">
+            <div>
+              <label
+                htmlFor="modal-payment-terms-select"
+                className="block font-bold text-[#0B2545] dark:text-[#E5B842] mb-1"
+              >
+                Mode of Payment / Schedule
+              </label>
+              <select
+                id="modal-payment-terms-select"
+                value={paymentTermsPreset}
+                onChange={(e) => {
+                  const chosen = e.target.value as PaymentTermsPreset;
+                  const meta = PAYMENT_TERMS_OPTIONS.find((o) => o.id === chosen);
+                  setPaymentTermsPreset(chosen);
+                  const contractTotal = Number(totalContractPrice) || totals.fullNetPayable;
+                  const nextDown = computeDownpaymentForTerms(
+                    chosen,
+                    contractTotal,
+                    totals.profFeeNetReceivable,
+                    totals.totalReimbursables,
+                    amountReceived
+                  );
+                  if (chosen === '100_upfront') {
+                    setPresetType('full');
+                    setPreviousPayments(0);
+                    setAmountReceived(contractTotal);
+                    setPaymentPurpose(`Full Payment for ${sourceDoc.transactionTitle}`);
+                  } else if (chosen !== 'other') {
+                    setPresetType('tranche');
+                    setPreviousPayments(0);
+                    setAmountReceived(nextDown);
+                    setPaymentPurpose(
+                      `${meta?.label || 'Downpayment'} — ${sourceDoc.transactionTitle}`
+                    );
+                  }
+                }}
+                className={inputClass}
+              >
+                {PAYMENT_TERMS_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {paymentTermsPreset === 'other' && (
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Custom Mode of Payment / Schedule
+                </label>
+                <textarea
+                  rows={3}
+                  value={customTermsText}
+                  onChange={(e) => setCustomTermsText(e.target.value)}
+                  placeholder="e.g., 40% Downpayment, 40% upon SEC filing, 20% upon release"
+                  className={textareaClass}
+                />
+              </div>
+            )}
+          </div>
 
           {/* 1. Payment Preset Selector */}
           <div className="space-y-2">
@@ -486,7 +648,7 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
               <div className="space-y-3">
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Mode of Payment
+                    Payment Channel
                   </label>
                   <select
                     value={paymentMethod}
@@ -505,9 +667,24 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
                       Digital Wallet (GCash / Maya)
                     </option>
                     <option value="Cash">Cash</option>
-                    <option value="Others">Others</option>
+                    <option value="Others">Others (Specify Custom Payment Channel)</option>
                   </select>
                 </div>
+
+                {paymentMethod === 'Others' && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Custom Payment Channel
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={customPaymentMethod}
+                      onChange={(e) => setCustomPaymentMethod(e.target.value)}
+                      placeholder="Specify custom payment channel..."
+                      className={textareaClass}
+                    />
+                  </div>
+                )}
 
                 <div>
                   <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -516,7 +693,15 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
                   <input
                     type="date"
                     value={paymentDate}
-                    onChange={(e) => setPaymentDate(e.target.value)}
+                    onChange={(e) => {
+                      const nextDate = e.target.value;
+                      setPaymentDate(nextDate);
+                      if (!receiptNo.trim() || isStandardSECReferenceNo(receiptNo)) {
+                        setReceiptNo(
+                          buildDocumentReferenceNo('receipt', nextDate, sourceDoc.client.companyName)
+                        );
+                      }
+                    }}
                     className={`${inputClass} font-mono`}
                   />
                 </div>

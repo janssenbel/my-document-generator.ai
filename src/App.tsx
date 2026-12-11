@@ -4,10 +4,6 @@ import {
   Plus,
   Trash2,
   Calculator,
-  Copy,
-  Check,
-  ArrowLeft,
-  ArrowRight,
   Bookmark,
   FileText,
   FolderOpen,
@@ -23,17 +19,18 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import {
+  buildDocumentReferenceNo,
   createDocumentFromPreset,
   DEFAULT_PROVIDER_PROFILE,
   formatPHP,
+  getLocalISODate,
+  isStandardSECReferenceNo,
   SEC_TRANSACTION_PRESETS,
-  amountToWordsPHP,
 } from './data/secPresets';
 import {
   DocumentType,
   LineItem,
   LineItemCategory,
-  PaymentChannelOption,
   PaymentTermsPreset,
   ProviderProfile,
   SECDocument,
@@ -60,7 +57,7 @@ const STORAGE_KEY_PROVIDER = 'lexcorp_sec_provider_v1';
 const STORAGE_KEY_THEME = 'lexcorp_sec_theme_v1';
 const STORAGE_KEY_TURNAROUND = 'lexcorp_sec_turnaround_v1';
 
-type EditorTab = 'items' | 'client' | 'tax_receipt' | 'checklist' | 'saved';
+type EditorTab = 'items' | 'client' | 'checklist' | 'saved';
 
 const DOC_TYPE_OPTIONS: {
   id: DocumentType;
@@ -97,40 +94,6 @@ const DOC_TYPE_OPTIONS: {
     nextType: 'quotation',
     nextLabel: 'Start New Quotation',
     helperText: 'Official proof of payment confirming money received from the client.',
-  },
-];
-
-const PAYMENT_TERMS_OPTIONS: {
-  id: PaymentTermsPreset;
-  label: string;
-}[] = [
-  {
-    id: '50_50',
-    label: '50% Downpayment and 50% Upon Completion',
-  },
-  {
-    id: '50_prof_100_sec',
-    label: '50% Assistance Fee + 100% SEC Fees Upfront, 50% Upon Completion',
-  },
-  {
-    id: '30_70',
-    label: '30% Downpayment and 70% Upon Completion',
-  },
-  {
-    id: '70_30',
-    label: '70% Downpayment and 30% Upon Completion',
-  },
-  {
-    id: '100_upfront',
-    label: '100% Full Payment Upon Engagement',
-  },
-  {
-    id: 'milestone_50_30_20',
-    label: '50% Downpayment · 30% Upon SEC Filing · 20% Upon SEC Approval',
-  },
-  {
-    id: 'other',
-    label: 'Others (Specify Custom Mode of Payment / Schedule)',
   },
 ];
 
@@ -262,7 +225,6 @@ export default function App() {
   const [receiptModalSourceDoc, setReceiptModalSourceDoc] = useState<SECDocument | null>(null);
   const [pdfArtifact, setPdfArtifact] = useState<GeneratedPdfArtifact | null>(null);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
-  const [copiedSummary, setCopiedSummary] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerFilterType, setLedgerFilterType] = useState<DocumentType | 'all'>('all');
@@ -378,14 +340,12 @@ export default function App() {
 
     const shouldRevertReceiptType =
       activeDoc.docType === 'receipt' && remainingHistory.length === 0;
-    const currentNumberSuffix =
-      activeDoc.referenceNo.split('-').slice(-2).join('-') || '2026-0108';
 
     const updatedDoc: SECDocument = {
       ...activeDoc,
       docType: shouldRevertReceiptType ? 'billing' : activeDoc.docType,
       referenceNo: shouldRevertReceiptType
-        ? `SEC-SOA-${currentNumberSuffix}`
+        ? buildDocumentReferenceNo('billing', activeDoc.issueDate, activeDoc.client.companyName)
         : activeDoc.referenceNo,
       notesAndTerms:
         shouldRevertReceiptType && preset?.defaultNotes.billing
@@ -475,15 +435,13 @@ export default function App() {
       return;
     }
 
-    const currentNumberSuffix =
-      activeDoc.referenceNo.split('-').slice(-2).join('-') || '2026-0108';
     const shouldRevertReceiptType = activeDoc.docType === 'receipt';
 
     const updatedDoc: SECDocument = {
       ...activeDoc,
       docType: shouldRevertReceiptType ? 'quotation' : activeDoc.docType,
       referenceNo: shouldRevertReceiptType
-        ? `SEC-QTN-${currentNumberSuffix}`
+        ? buildDocumentReferenceNo('quotation', activeDoc.issueDate, activeDoc.client.companyName)
         : activeDoc.referenceNo,
       notesAndTerms:
         shouldRevertReceiptType && presetMeta?.defaultNotes.quotation
@@ -514,16 +472,52 @@ export default function App() {
     showNotice('Removed payment made (Reset to ₱0.00 paid)');
   };
 
-  // Switch between Quotation, Billing, Invoice, and Acknowledgement Receipt
+  // Update Corporation Name and auto-sync Reference No. (date MMDD + corp acronym)
+  const handleCompanyNameChange = (newCompanyName: string) => {
+    setDoc((prev) => {
+      const shouldSyncRef =
+        !prev.referenceNo.trim() ||
+        prev.referenceNo ===
+          buildDocumentReferenceNo(prev.docType, prev.issueDate, prev.client.companyName) ||
+        isStandardSECReferenceNo(prev.referenceNo);
+
+      return {
+        ...prev,
+        referenceNo: shouldSyncRef
+          ? buildDocumentReferenceNo(prev.docType, prev.issueDate, newCompanyName)
+          : prev.referenceNo,
+        client: { ...prev.client, companyName: newCompanyName },
+      };
+    });
+  };
+
+  // Update Issue Date and auto-sync Reference No. (date MMDD + corp acronym)
+  const handleIssueDateChange = (newIssueDate: string) => {
+    setDoc((prev) => {
+      const shouldSyncRef =
+        !prev.referenceNo.trim() ||
+        prev.referenceNo ===
+          buildDocumentReferenceNo(prev.docType, prev.issueDate, prev.client.companyName) ||
+        isStandardSECReferenceNo(prev.referenceNo);
+
+      return {
+        ...prev,
+        issueDate: newIssueDate,
+        referenceNo: shouldSyncRef
+          ? buildDocumentReferenceNo(prev.docType, newIssueDate, prev.client.companyName)
+          : prev.referenceNo,
+      };
+    });
+  };
+
+  // Switch between Quotation, Billing Statement, and Acknowledgement Receipt
   const handleSelectDocType = (newType: DocumentType) => {
-    const meta = DOC_TYPE_OPTIONS.find((d) => d.id === newType)!;
     const preset = SEC_TRANSACTION_PRESETS[doc.secCategory];
-    const currentNumberSuffix = doc.referenceNo.split('-').slice(-2).join('-') || '2026-0108';
 
     setDoc((prev) => ({
       ...prev,
       docType: newType,
-      referenceNo: `SEC-${meta.prefix}-${currentNumberSuffix}`,
+      referenceNo: buildDocumentReferenceNo(newType, prev.issueDate, prev.client.companyName),
       notesAndTerms:
         preset && preset.defaultNotes[newType]
           ? [...preset.defaultNotes[newType]]
@@ -603,11 +597,9 @@ export default function App() {
     mode: 'registration_template' | 'keep_template' = 'registration_template',
     targetTab?: EditorTab
   ) => {
-    const today = new Date().toISOString().slice(0, 10);
-    const validDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-    const randomSeq = Math.floor(1000 + Math.random() * 9000);
-    const currentMeta = DOC_TYPE_OPTIONS.find((d) => d.id === doc.docType)!;
-    const newRef = `SEC-${currentMeta.prefix}-${today.slice(0, 4)}-${randomSeq}`;
+    const today = getLocalISODate();
+    const validDate = getLocalISODate(new Date(Date.now() + 30 * 86400000));
+    const newRef = buildDocumentReferenceNo(doc.docType, today, '');
 
     if (mode === 'registration_template') {
       const freshDoc = createDocumentFromPreset('registration', doc.docType);
@@ -676,42 +668,6 @@ export default function App() {
       }
       showNotice(`Cleared Client Details for New Corporation (${newRef})`);
     }
-  };
-
-  // Convert current document to the next stage in workflow & save current snapshot
-  const handleConvertWorkflow = () => {
-    const currentMeta = DOC_TYPE_OPTIONS.find((d) => d.id === doc.docType)!;
-    const nextMeta = DOC_TYPE_OPTIONS.find((d) => d.id === currentMeta.nextType)!;
-    const randomSeq = Math.floor(1000 + Math.random() * 9000);
-    const preset = SEC_TRANSACTION_PRESETS[doc.secCategory];
-
-    setSavedDocs((prev) => {
-      const exists = prev.some((d) => d.id === doc.id);
-      if (exists) {
-        return prev.map((d) => (d.id === doc.id ? doc : d));
-      }
-      return [doc, ...prev];
-    });
-
-    const convertedDoc: SECDocument = {
-      ...doc,
-      id: `doc-${Date.now()}`,
-      docType: nextMeta.id,
-      referenceNo: `SEC-${nextMeta.prefix}-2026-${randomSeq}`,
-      notesAndTerms: [...preset.defaultNotes[nextMeta.id]],
-      receiptDetails: {
-        ...doc.receiptDetails,
-        totalContractPrice: totals.effectiveFullServiceFee,
-        amountReceived: totals.effectiveDownpayment,
-        paymentPurpose:
-          doc.receiptDetails.paymentPurpose || `Payment for ${doc.transactionTitle}`,
-      },
-      updatedAt: new Date().toISOString(),
-    };
-
-    setDoc(convertedDoc);
-    setSavedDocs((prev) => [convertedDoc, ...prev]);
-    showNotice(`Converted to ${nextMeta.label} & saved`);
   };
 
   const handleSaveToLedger = () => {
@@ -852,36 +808,6 @@ export default function App() {
         ? 'Applied statutory SEC & BIR DST capital fees'
         : 'Applied statutory SEC capital fees'
     );
-  };
-
-  const handleCopyClientSummary = () => {
-    const docLabel = DOC_TYPE_OPTIONS.find((d) => d.id === doc.docType)?.label.toUpperCase();
-    const lines = [
-      `${docLabel} — ${doc.referenceNo}`,
-      `Client: ${doc.client.companyName}`,
-      `SEC Transaction: ${doc.transactionTitle}`,
-      `Date: ${doc.issueDate}`,
-      `----------------------------------------`,
-      `Professional / Assistance Fee (Net): ${formatPHP(totals.profFeeNetReceivable)}`,
-      `SEC Statutory Fees & LRF: ${formatPHP(totals.secStatutoryTotal)}`,
-      ...(totals.birTaxDstTotal > 0
-        ? [`BIR Documentary Stamp Tax: ${formatPHP(totals.birTaxDstTotal)}`]
-        : []),
-      ...(totals.outOfPocketTotal > 0
-        ? [`Out-of-Pocket / Notarial: ${formatPHP(totals.outOfPocketTotal)}`]
-        : []),
-      `TOTAL AMOUNT: ${formatPHP(totals.fullNetPayable)}`,
-      ...(doc.taxConfig.applyTrancheSplit
-        ? [`AMOUNT DUE THIS TRANCHE: ${formatPHP(totals.trancheTotalDueNow)}`]
-        : []),
-      `----------------------------------------`,
-      `Bank Remittance: ${provider.bankName}`,
-      `Account Name: ${provider.bankAccountName}`,
-      `Account No.: ${provider.bankAccountNo}`,
-    ];
-    navigator.clipboard.writeText(lines.join('\n'));
-    setCopiedSummary(true);
-    setTimeout(() => setCopiedSummary(false), 2000);
   };
 
   const filteredLedger = savedDocs.filter((item) => {
@@ -1048,9 +974,9 @@ export default function App() {
             <button
               type="button"
               onClick={() => setReceiptModalSourceDoc(doc)}
-              className={secondaryActionBtnClass}
+              className="min-h-[36px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border border-[#C59B27] bg-[#C59B27] hover:bg-[#E5B842] text-[#07182E] rounded-lg shadow-2xs transition-colors whitespace-nowrap shrink-0"
             >
-              <FileCheck2 className="w-3.5 h-3.5 text-[#C59B27]" />
+              <FileCheck2 className="w-3.5 h-3.5" />
               <span>Issue Receipt</span>
             </button>
 
@@ -1185,9 +1111,8 @@ export default function App() {
             {[
               { id: 'items', label: '1. Fees & Scope' },
               { id: 'client', label: '2. Client & Dates' },
-              { id: 'tax_receipt', label: '3. Payment' },
-              { id: 'checklist', label: '4. Checklist & Notes' },
-              { id: 'saved', label: `5. Corporation (${savedDocs.length})` },
+              { id: 'checklist', label: '3. Checklist & Notes' },
+              { id: 'saved', label: `4. Corporation (${savedDocs.length})` },
             ].map((tab) => {
               const isSelected = activeTab === tab.id;
               return (
@@ -1231,12 +1156,7 @@ export default function App() {
                   <textarea
                     rows={3}
                     value={doc.client.companyName}
-                    onChange={(e) =>
-                      setDoc({
-                        ...doc,
-                        client: { ...doc.client, companyName: e.target.value },
-                      })
-                    }
+                    onChange={(e) => handleCompanyNameChange(e.target.value)}
                     placeholder="Enter Corporate Name or Proposed Company Name..."
                     className={textareaBaseClass}
                   />
@@ -1437,12 +1357,7 @@ export default function App() {
                   <textarea
                     rows={3}
                     value={doc.client.companyName}
-                    onChange={(e) =>
-                      setDoc({
-                        ...doc,
-                        client: { ...doc.client, companyName: e.target.value },
-                      })
-                    }
+                    onChange={(e) => handleCompanyNameChange(e.target.value)}
                     placeholder="Enter Corporate Name..."
                     className={textareaBaseClass}
                   />
@@ -1548,7 +1463,7 @@ export default function App() {
                     <input
                       type="date"
                       value={doc.issueDate}
-                      onChange={(e) => setDoc({ ...doc, issueDate: e.target.value })}
+                      onChange={(e) => handleIssueDateChange(e.target.value)}
                       className={`${inputBaseClass} font-mono`}
                     />
                   </div>
@@ -1566,9 +1481,28 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Reference No.
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="font-semibold text-slate-700 dark:text-slate-300">
+                      Reference No.
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDoc((prev) => ({
+                          ...prev,
+                          referenceNo: buildDocumentReferenceNo(
+                            prev.docType,
+                            prev.issueDate,
+                            prev.client.companyName
+                          ),
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold text-[#0B2545] dark:text-[#E5B842] bg-[#C59B27]/20 hover:bg-[#C59B27]/35 border border-[#C59B27]/60 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Auto-Format</span>
+                    </button>
+                  </div>
                   <textarea
                     rows={3}
                     value={doc.referenceNo}
@@ -1579,420 +1513,7 @@ export default function App() {
               </div>
             )}
 
-            {/* TAB 3: SIMPLE TRANCHE & RECEIPT */}
-            {activeTab === 'tax_receipt' && (
-              <div className="space-y-4">
-                {/* Mode of Payment & Channel */}
-                <div className="space-y-3">
-                  <div>
-                    <label
-                      htmlFor="payment-terms-preset-select"
-                      className="block font-semibold text-[#0B2545] dark:text-[#E5B842] mb-1"
-                    >
-                      Mode of Payment
-                    </label>
-                    <select
-                      id="payment-terms-preset-select"
-                      value={doc.receiptDetails.paymentTermsPreset || '50_50'}
-                      onChange={(e) => {
-                        const chosenPreset = e.target.value as PaymentTermsPreset;
-                        const optMeta = PAYMENT_TERMS_OPTIONS.find((o) => o.id === chosenPreset);
-                        const fullFee = totals.effectiveFullServiceFee;
-                        const nextDownpayment = computeDownpaymentForPreset(
-                          chosenPreset,
-                          fullFee,
-                          totals.profFeeNetReceivable,
-                          totals.totalReimbursables,
-                          totals.effectiveDownpayment
-                        );
-                        const nextFullyPaid = chosenPreset === '100_upfront';
-
-                        setDoc({
-                          ...doc,
-                          taxConfig: {
-                            ...doc.taxConfig,
-                            applyTrancheSplit: true,
-                            trancheDescription:
-                              chosenPreset === 'other'
-                                ? doc.taxConfig.trancheDescription
-                                : optMeta?.label || '50% Downpayment and 50% Upon Completion',
-                          },
-                          receiptDetails: {
-                            ...doc.receiptDetails,
-                            paymentTermsPreset: chosenPreset,
-                            isFullyPaid: nextFullyPaid,
-                            overrideAutoAmount: true,
-                            totalContractPrice: fullFee,
-                            previousPayments: 0,
-                            amountReceived: nextDownpayment,
-                            paymentPurpose: nextFullyPaid
-                              ? `Full Payment for ${doc.transactionTitle}`
-                              : `${optMeta?.label || 'Downpayment'} — ${doc.transactionTitle}`,
-                          },
-                        });
-                      }}
-                      className={inputBaseClass}
-                    >
-                      {PAYMENT_TERMS_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {doc.receiptDetails.paymentTermsPreset === 'other' && (
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Custom Mode of Payment / Schedule
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={doc.taxConfig.trancheDescription}
-                        onChange={(e) =>
-                          setDoc({
-                            ...doc,
-                            taxConfig: {
-                              ...doc.taxConfig,
-                              trancheDescription: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="e.g., 40% Downpayment, 40% upon SEC filing, 20% upon release"
-                        className={textareaBaseClass}
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <label
-                      htmlFor="payment-channel-select"
-                      className="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                    >
-                      Payment Channel
-                    </label>
-                    <select
-                      id="payment-channel-select"
-                      value={doc.receiptDetails.paymentMethod}
-                      onChange={(e) =>
-                        setDoc({
-                          ...doc,
-                          receiptDetails: {
-                            ...doc.receiptDetails,
-                            paymentMethod: e.target.value as PaymentChannelOption,
-                          },
-                        })
-                      }
-                      className={inputBaseClass}
-                    >
-                      <option value="Bank Transfer / PESONet / InstaPay">
-                        Bank Transfer / PESONet / InstaPay
-                      </option>
-                      <option value="Corporate / Manager's Check">
-                        Corporate / Manager&apos;s Check
-                      </option>
-                      <option value="Digital Wallet (GCash / Maya)">
-                        Digital Wallet (GCash / Maya)
-                      </option>
-                      <option value="Cash">Cash</option>
-                      <option value="Others">Others (Specify Custom Payment Channel)</option>
-                    </select>
-                  </div>
-
-                  {doc.receiptDetails.paymentMethod === 'Others' && (
-                    <div>
-                      <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                        Custom Payment Channel
-                      </label>
-                      <textarea
-                        rows={3}
-                        value={doc.receiptDetails.customPaymentMethod || ''}
-                        onChange={(e) =>
-                          setDoc({
-                            ...doc,
-                            receiptDetails: {
-                              ...doc.receiptDetails,
-                              customPaymentMethod: e.target.value,
-                            },
-                          })
-                        }
-                        placeholder="Specify payment channel..."
-                        className={textareaBaseClass}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* 3 Direct Boxes: Full Service Fee, Downpayment, Remaining Balance */}
-                <div className="pt-3 border-t border-[#0B2545]/15 dark:border-[#C59B27]/20 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Full Service Fee
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={100}
-                      value={totals.effectiveFullServiceFee}
-                      onChange={(e) => {
-                        const newFull = Math.max(0, Number(e.target.value));
-                        const preset = doc.receiptDetails.paymentTermsPreset || '50_50';
-                        const nextDown = doc.receiptDetails.isFullyPaid
-                          ? newFull
-                          : preset === 'other'
-                            ? Math.min(newFull, totals.effectiveDownpayment)
-                            : computeDownpaymentForPreset(
-                                preset,
-                                newFull,
-                                totals.profFeeNetReceivable,
-                                totals.totalReimbursables,
-                                newFull * 0.5
-                              );
-                        setDoc({
-                          ...doc,
-                          receiptDetails: {
-                            ...doc.receiptDetails,
-                            overrideAutoAmount: true,
-                            totalContractPrice: newFull,
-                            previousPayments: 0,
-                            amountReceived: nextDown,
-                          },
-                        });
-                      }}
-                      className={`${inputBaseClass} font-mono font-bold tabular-nums`}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Downpayment / Paid
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={100}
-                      value={totals.effectiveDownpayment}
-                      onChange={(e) => {
-                        const newDown = Math.min(
-                          totals.effectiveFullServiceFee,
-                          Math.max(0, Number(e.target.value))
-                        );
-                        const isNowFull =
-                          newDown >= totals.effectiveFullServiceFee &&
-                          totals.effectiveFullServiceFee > 0;
-                        setDoc({
-                          ...doc,
-                          receiptDetails: {
-                            ...doc.receiptDetails,
-                            overrideAutoAmount: true,
-                            isFullyPaid: isNowFull,
-                            totalContractPrice: totals.effectiveFullServiceFee,
-                            previousPayments: 0,
-                            amountReceived: newDown,
-                          },
-                        });
-                      }}
-                      className={`${inputBaseClass} font-mono font-bold tabular-nums`}
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Remaining Balance
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      step={100}
-                      value={totals.effectiveRemainingBalance}
-                      onChange={(e) => {
-                        const newRem = Math.min(
-                          totals.effectiveFullServiceFee,
-                          Math.max(0, Number(e.target.value))
-                        );
-                        const computedDown = Math.max(
-                          0,
-                          Math.round((totals.effectiveFullServiceFee - newRem) * 100) / 100
-                        );
-                        setDoc({
-                          ...doc,
-                          receiptDetails: {
-                            ...doc.receiptDetails,
-                            overrideAutoAmount: true,
-                            isFullyPaid: newRem === 0,
-                            totalContractPrice: totals.effectiveFullServiceFee,
-                            previousPayments: 0,
-                            amountReceived: computedDown,
-                          },
-                        });
-                      }}
-                      className={`${inputBaseClass} font-mono font-bold tabular-nums`}
-                    />
-                  </div>
-                </div>
-
-                {/* Simple Payment Status Buttons: Downpayment | Fully Paid | Remove Payment */}
-                <div className="pt-3 border-t border-[#0B2545]/15 dark:border-[#C59B27]/20 space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const preset =
-                          doc.receiptDetails.paymentTermsPreset === '100_upfront'
-                            ? '50_50'
-                            : doc.receiptDetails.paymentTermsPreset || '50_50';
-                        const downAmt = computeDownpaymentForPreset(
-                          preset,
-                          totals.effectiveFullServiceFee,
-                          totals.profFeeNetReceivable,
-                          totals.totalReimbursables,
-                          totals.effectiveFullServiceFee * 0.5
-                        );
-                        setDoc({
-                          ...doc,
-                          receiptDetails: {
-                            ...doc.receiptDetails,
-                            paymentTermsPreset: preset,
-                            isFullyPaid: false,
-                            overrideAutoAmount: true,
-                            totalContractPrice: totals.effectiveFullServiceFee,
-                            previousPayments: 0,
-                            amountReceived:
-                              downAmt >= totals.effectiveFullServiceFee
-                                ? Math.round(totals.effectiveFullServiceFee * 0.5 * 100) / 100
-                                : downAmt,
-                            paymentPurpose: `Downpayment / Initial Payment for ${doc.transactionTitle}`,
-                          },
-                        });
-                        showNotice('Set to Downpayment');
-                      }}
-                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                        !totals.isFullyPaid && totals.effectiveDownpayment > 0
-                          ? 'bg-[#0B2545] dark:bg-[#C59B27] text-white dark:text-[#07182E] border-[#C59B27]'
-                          : 'bg-slate-50 dark:bg-[#0B192C] text-slate-700 dark:text-slate-300 border-[#0B2545]/20 dark:border-[#C59B27]/25'
-                      }`}
-                    >
-                      <span>Downpayment</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDoc({
-                          ...doc,
-                          receiptDetails: {
-                            ...doc.receiptDetails,
-                            isFullyPaid: true,
-                            overrideAutoAmount: true,
-                            totalContractPrice: totals.effectiveFullServiceFee,
-                            previousPayments: 0,
-                            amountReceived: totals.effectiveFullServiceFee,
-                            paymentPurpose: `Full Settlement (100% Paid) for ${doc.transactionTitle}`,
-                          },
-                        });
-                        showNotice('Marked as Fully Paid');
-                      }}
-                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                        totals.isFullyPaid
-                          ? 'bg-emerald-700 text-white border-emerald-500'
-                          : 'bg-slate-50 dark:bg-[#0B192C] text-slate-700 dark:text-slate-300 border-[#0B2545]/20 dark:border-[#C59B27]/25 hover:border-emerald-600'
-                      }`}
-                    >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Fully Paid</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveAllPayments('reset_to_zero')}
-                      className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
-                        !totals.isFullyPaid && totals.effectiveDownpayment === 0
-                          ? 'bg-rose-700 text-white border-rose-500'
-                          : 'bg-rose-50/70 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-600 hover:text-white'
-                      }`}
-                      title="Remove payment made once wrongfully selected"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Remove Payment</span>
-                    </button>
-                  </div>
-
-                  {/* Individual Recorded Payments List (if any exist) */}
-                  {doc.paymentHistory && doc.paymentHistory.length > 0 && (
-                    <div className="divide-y divide-slate-200/70 dark:divide-white/10 border border-slate-200 dark:border-white/10 rounded-xl bg-slate-50/60 dark:bg-[#081526] overflow-hidden">
-                      {doc.paymentHistory.map((item) => (
-                        <div
-                          key={item.id}
-                          className="px-3 py-2 flex items-center justify-between gap-2 text-[11px]"
-                        >
-                          <span className="font-mono font-semibold text-[#0B2545] dark:text-[#E5B842] truncate">
-                            {item.receiptNo} · {formatPHP(item.amountPaid)}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemovePaymentRecord(item.id)}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-900/40 hover:bg-rose-600 hover:text-white rounded-md transition-colors shrink-0"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            <span>Remove</span>
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Generate Acknowledgement Receipt Button */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const today = new Date().toISOString().slice(0, 10);
-                      const seq = Math.floor(1000 + Math.random() * 9000);
-                      const arRef = doc.referenceNo.startsWith('SEC-AR-')
-                        ? doc.referenceNo
-                        : `SEC-AR-${today.slice(0, 4)}-${seq}`;
-                      const preset = SEC_TRANSACTION_PRESETS[doc.secCategory];
-                      const receiptDoc: SECDocument = {
-                        ...doc,
-                        docType: 'receipt',
-                        referenceNo: arRef,
-                        issueDate: today,
-                        notesAndTerms:
-                          preset && preset.defaultNotes.receipt
-                            ? [...preset.defaultNotes.receipt]
-                            : doc.notesAndTerms,
-                        receiptDetails: {
-                          ...doc.receiptDetails,
-                          overrideAutoAmount: true,
-                          paymentDate: today,
-                          totalContractPrice: totals.effectiveFullServiceFee,
-                          amountReceived: totals.effectiveDownpayment,
-                          paymentPurpose: totals.isFullyPaid
-                            ? `Full Payment (100% Settled) for ${doc.transactionTitle}`
-                            : `Downpayment / Initial Payment for ${doc.transactionTitle}`,
-                        },
-                        updatedAt: new Date().toISOString(),
-                      };
-                      setDoc(receiptDoc);
-                      setSavedDocs((prev) => {
-                        const exists = prev.some((d) => d.id === receiptDoc.id);
-                        return exists
-                          ? prev.map((d) => (d.id === receiptDoc.id ? receiptDoc : d))
-                          : [receiptDoc, ...prev];
-                      });
-                      showNotice(`Generated Acknowledgement Receipt ${arRef}`);
-                    }}
-                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-[#07182E] bg-[#C59B27] hover:bg-[#E5B842] rounded-xl shadow-xs transition-colors"
-                  >
-                    <FileCheck2 className="w-4 h-4" />
-                    <span>
-                      Generate Acknowledgement Receipt ({formatPHP(totals.effectiveDownpayment)})
-                    </span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 4: REQUIREMENTS CHECKLIST & NOTES */}
+            {/* TAB 3: REQUIREMENTS CHECKLIST & NOTES */}
             {activeTab === 'checklist' && (
               <div className="space-y-5">
                 <div>
@@ -2232,7 +1753,7 @@ export default function App() {
             )}
 
             {/* Simple Live Summary Bar at Bottom of Editor */}
-            <div className="pt-3 mt-2 border-t border-[#0B2545]/15 dark:border-[#C59B27]/25">
+            <div className="pt-3 mt-2 border-t border-[#0B2545]/15 dark:border-[#C59B27]/25 space-y-2.5">
               <div className="p-3 bg-[#0B2545] text-white rounded-xl border border-[#C59B27] grid grid-cols-3 gap-2 text-center">
                 <div>
                   <div className="text-[10px] text-slate-300">Full Service Fee</div>
@@ -2257,6 +1778,14 @@ export default function App() {
                   </div>
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setReceiptModalSourceDoc(doc)}
+                className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-bold text-[#07182E] bg-[#C59B27] hover:bg-[#E5B842] rounded-xl shadow-xs transition-colors"
+              >
+                <FileCheck2 className="w-4 h-4" />
+                <span>Issue Receipt / Record Payment</span>
+              </button>
             </div>
           </div>
         </section>
