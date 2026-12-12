@@ -122,6 +122,87 @@ function computeDownpaymentForPreset(
   return Math.min(fullFee, Math.max(0, fallbackDownpayment));
 }
 
+function normalizeCorpName(name?: string): string {
+  return (name || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, ' ');
+}
+
+function dedupeSavedCorporations(docs: SECDocument[]): SECDocument[] {
+  const sorted = [...docs].sort((a, b) =>
+    (b.updatedAt || '').localeCompare(a.updatedAt || '')
+  );
+  const seenIds = new Set<string>();
+  const seenCorps = new Set<string>();
+  const result: SECDocument[] = [];
+
+  for (const item of sorted) {
+    if (!item || typeof item !== 'object') continue;
+    const corpKey = normalizeCorpName(item.client?.companyName);
+    if (seenIds.has(item.id)) continue;
+    if (corpKey && seenCorps.has(corpKey)) continue;
+    seenIds.add(item.id);
+    if (corpKey) seenCorps.add(corpKey);
+    result.push(item);
+  }
+  return result;
+}
+
+function upsertSavedCorporation(
+  list: SECDocument[],
+  incoming: SECDocument
+): { nextList: SECDocument[]; savedItem: SECDocument; wasUpdated: boolean } {
+  const incomingCorp = normalizeCorpName(incoming.client?.companyName);
+
+  const matchById = list.find((d) => d.id === incoming.id);
+  const matchByCorp = incomingCorp
+    ? list.find((d) => normalizeCorpName(d.client?.companyName) === incomingCorp)
+    : undefined;
+  const primaryMatch = matchById || matchByCorp;
+
+  const savedItem: SECDocument = {
+    ...incoming,
+    id: primaryMatch ? primaryMatch.id : incoming.id,
+    updatedAt: new Date().toISOString(),
+  };
+
+  if (!primaryMatch) {
+    return {
+      nextList: [savedItem, ...list],
+      savedItem,
+      wasUpdated: false,
+    };
+  }
+
+  let inserted = false;
+  const nextList: SECDocument[] = [];
+  for (const item of list) {
+    const isSameId = item.id === savedItem.id || item.id === incoming.id;
+    const isSameCorp =
+      Boolean(incomingCorp) && normalizeCorpName(item.client?.companyName) === incomingCorp;
+
+    if (isSameId || isSameCorp) {
+      if (!inserted) {
+        nextList.push(savedItem);
+        inserted = true;
+      }
+      continue;
+    }
+    nextList.push(item);
+  }
+
+  if (!inserted) {
+    nextList.unshift(savedItem);
+  }
+
+  return {
+    nextList,
+    savedItem,
+    wasUpdated: true,
+  };
+}
+
 export default function App() {
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
@@ -210,7 +291,7 @@ export default function App() {
       const raw = localStorage.getItem(STORAGE_KEY_DOCS);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed)) return dedupeSavedCorporations(parsed);
       }
     } catch {
       // ignore storage error
@@ -279,32 +360,16 @@ export default function App() {
 
   const handleIssueReceiptFromModal = (
     receiptDoc: SECDocument,
-    updatedSourceDoc: SECDocument,
+    _updatedSourceDoc: SECDocument,
     exportPdfNow: boolean
   ) => {
-    setSavedDocs((prev) => {
-      const next = [...prev];
-      const srcIdx = next.findIndex((d) => d.id === updatedSourceDoc.id);
-      if (srcIdx >= 0) {
-        next[srcIdx] = updatedSourceDoc;
-      } else if (updatedSourceDoc.id !== receiptDoc.id) {
-        next.unshift(updatedSourceDoc);
-      }
-
-      const recIdx = next.findIndex((d) => d.id === receiptDoc.id);
-      if (recIdx >= 0) {
-        next[recIdx] = receiptDoc;
-      } else {
-        next.unshift(receiptDoc);
-      }
-      return next;
-    });
-
-    setDoc(receiptDoc);
-    showNotice(`Generated Acknowledgement Receipt ${receiptDoc.referenceNo}`);
+    const { nextList, savedItem } = upsertSavedCorporation(savedDocs, receiptDoc);
+    setSavedDocs(nextList);
+    setDoc(savedItem);
+    showNotice(`Generated Acknowledgement Receipt ${savedItem.referenceNo}`);
 
     if (exportPdfNow) {
-      const generated = buildA4VectorPdf(receiptDoc, provider);
+      const generated = buildA4VectorPdf(savedItem, provider);
       setPdfArtifact(generated);
       triggerPdfFileDownload(generated);
       setIsPdfModalOpen(true);
@@ -371,7 +436,11 @@ export default function App() {
 
     setSavedDocs((prev) =>
       prev
-        .filter((d) => !(removedPayment && d.docType === 'receipt' && d.referenceNo === removedPayment.receiptNo))
+        .filter(
+          (d) =>
+            d.id === updatedDoc.id ||
+            !(removedPayment && d.docType === 'receipt' && d.referenceNo === removedPayment.receiptNo)
+        )
         .map((d) => (d.id === updatedDoc.id ? updatedDoc : d))
     );
 
@@ -466,7 +535,11 @@ export default function App() {
     }
     setSavedDocs((prev) =>
       prev
-        .filter((d) => !(d.docType === 'receipt' && removedReceiptNos.has(d.referenceNo)))
+        .filter(
+          (d) =>
+            d.id === updatedDoc.id ||
+            !(d.docType === 'receipt' && removedReceiptNos.has(d.referenceNo))
+        )
         .map((d) => (d.id === updatedDoc.id ? updatedDoc : d))
     );
     showNotice('Removed payment made (Reset to ₱0.00 paid)');
@@ -671,16 +744,14 @@ export default function App() {
   };
 
   const handleSaveToLedger = () => {
-    const updated = { ...doc, updatedAt: new Date().toISOString() };
-    setDoc(updated);
-    setSavedDocs((prev) => {
-      const exists = prev.some((d) => d.id === updated.id);
-      if (exists) {
-        return prev.map((d) => (d.id === updated.id ? updated : d));
-      }
-      return [updated, ...prev];
-    });
-    showNotice(`Saved ${updated.referenceNo} to Corporation`);
+    const { nextList, savedItem, wasUpdated } = upsertSavedCorporation(savedDocs, doc);
+    setDoc(savedItem);
+    setSavedDocs(nextList);
+    showNotice(
+      wasUpdated
+        ? `Updated ${savedItem.client.companyName || savedItem.referenceNo} in Corporation`
+        : `Saved ${savedItem.referenceNo} to Corporation`
+    );
   };
 
   const handleAddLineItem = (category: LineItemCategory) => {

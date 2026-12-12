@@ -271,10 +271,10 @@ export const IssueReceiptModal: React.FC<IssueReceiptModalProps> = ({
 
     const receiptDoc: SECDocument = {
       ...sourceDoc,
-      id: sourceDoc.docType === 'receipt' ? sourceDoc.id : `doc-ar-${Date.now()}`,
+      id: sourceDoc.id,
       docType: 'receipt',
       referenceNo: cleanReceiptNo,
-      issueDate: paymentDate || new Date().toISOString().slice(0, 10),
+      issueDate: resolvedDate,
       taxConfig: updatedTaxConfig,
       notesAndTerms:
         preset && preset.defaultNotes.receipt
